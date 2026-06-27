@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>02a — zsh: Startup e configurazione</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="container">
+
+  <p class="lesson-meta">
+    <span>Lezione 02a</span>
+    <span>~20 minuti</span>
+    <span>Livello: fondamenta</span>
+  </p>
+
+  <h1>zsh: Startup e configurazione</h1>
+  <p>Capire quali file legge zsh e perché — così puoi toccare il tuo <code>.zshrc</code> sapendo cosa stai facendo</p>
+
+  <div class="callout">
+    <strong>Connessione alla mappa</strong>
+    <p>Nella lezione 01c hai visto che la shell è il programma che <em>interpreta i tuoi comandi</em>.
+    Questa lezione scende un livello: cosa succede <strong>prima</strong> che tu scriva il primo comando?
+    zsh legge dei file di configurazione — ma quali, e in che ordine, dipende da <em>come è stata avviata</em>.</p>
+  </div>
+
+  <!-- ─── SEZIONE 1: DUE MODI DI AVVIO ─── -->
+  <h2>Come zsh capisce in che situazione si trova</h2>
+
+  <p>
+    zsh si chiede due cose ogni volta che si avvia. Le risposte determinano quali file di configurazione leggerà.
+  </p>
+
+  <h3>Domanda 1 — "Sto facendo il login nel sistema?"</h3>
+
+  <p>
+    Quando apri WezTerm sul tuo Mac, stai accedendo al sistema come utente.
+    Quando ti connetti via SSH a un server remoto, stai accedendo a quel sistema.
+    In entrambi i casi, zsh si avvia come <strong>login shell</strong>: sa che è la prima shell
+    che compare in questa sessione, e ha il compito di preparare l'<em>ambiente</em> —
+    cioè impostare PATH, variabili d'ambiente, e tutto ciò che serve ai programmi che avvierai.
+  </p>
+
+  <p>
+    Quando invece lanci uno script con <code>zsh mio-script.sh</code>, non stai facendo nessun login:
+    quella è una shell <strong>non-login</strong>. Non deve preparare l'ambiente da zero
+    perché lo eredita dalla shell che l'ha lanciata.
+  </p>
+
+  <h3>Domanda 2 — "Sta parlando con me, o sta eseguendo uno script?"</h3>
+
+  <p>
+    Una shell <strong>interattiva</strong> ha davanti a sé una persona: mostra il prompt,
+    aspetta che tu scriva, esegue, mostra il risultato, ricomincia.
+    Vuole essere comoda — completion, alias, un prompt bello.
+  </p>
+
+  <p>
+    Una shell <strong>non-interattiva</strong> esegue un file di script dall'inizio alla fine,
+    senza aspettare nessuno. Non ha bisogno di alias o prompt — ha bisogno di essere veloce e prevedibile.
+  </p>
+
+  <h3>Il tuo caso quotidiano</h3>
+
+  <p>
+    Apri WezTerm → nuova finestra → zsh.
+    Risposta alla domanda 1: <strong>login</strong> (stai accedendo al sistema).
+    Risposta alla domanda 2: <strong>interattiva</strong> (parlerà con te).
+    Risultato: legge tutti e tre i file principali di configurazione.
+  </p>
+
+  <div class="callout tip">
+    <strong>Verifica in tempo reale</strong>
+    <p>Puoi controllare se la shell corrente è di login con:</p>
+    <pre><code>echo $0</code></pre>
+    <p>Se risponde <code>-zsh</code> (con il trattino iniziale davanti), è una login shell.
+    Se risponde <code>zsh</code> senza trattino, non lo è.</p>
+  </div>
+
+  <!-- ─── SEZIONE 2: GERARCHIA FILE ─── -->
+  <h2>Quale file viene letto — e quando</h2>
+
+  <div class="diagram">Avvio di zsh
+│
+├── .zshenv          ← SEMPRE. Ogni volta che zsh esiste, in qualsiasi forma.
+│
+├── .zprofile        ← Solo se è LOGIN. (tu che apri WezTerm, tu che entri via SSH)
+│
+├── .zshrc           ← Solo se è INTERATTIVA. (tu che scrivi comandi)
+│
+└── .zlogin          ← Solo se è login, dopo .zshrc. Raramente usato su macOS.
+
+Tutti questi file stanno in ~/   (cioè /Users/tuo-nome/)</div>
+
+  <p>
+    Aprire WezTerm = login + interattiva → vengono letti tutti e tre:
+    <code>.zshenv</code> → <code>.zprofile</code> → <code>.zshrc</code>.
+  </p>
+
+  <h3>.zshenv vs .zprofile — la distinzione che conta</h3>
+
+  <p>
+    Sembrano simili perché entrambi servono a impostare variabili d'ambiente.
+    La differenza è <em>chi legge quelle variabili</em>.
+  </p>
+
+  <p>
+    <strong><code>.zprofile</code></strong> viene letto quando <em>tu</em> inizi una sessione di lavoro —
+    apri WezTerm, entri via SSH. Il destinatario sei tu. Qui metti PATH, EDITOR, LANG:
+    le cose che servono alla tua sessione interattiva e agli strumenti che lanci da terminale.
+  </p>
+
+  <p>
+    <strong><code>.zshenv</code></strong> viene letto ogni volta che zsh esiste, anche quando
+    <em>non sei tu</em> ad averlo avviato. Esempio: un git hook è uno script zsh.
+    Quando git lo esegue in background, avvia zsh in modalità non-login non-interattiva.
+    Quella zsh non legge né <code>.zprofile</code> né <code>.zshrc</code> —
+    legge solo <code>.zshenv</code>.
+  </p>
+
+  <p>
+    In pratica: <strong>quasi nulla va in <code>.zshenv</code></strong>.
+    Va lì solo quello che deve funzionare anche negli script e nei processi automatici —
+    tipicamente la variabile <code>ZDOTDIR</code> (che dice a zsh dove trovare i propri file di config)
+    e pochissimo altro. Se ci metti il PATH, ogni script che avvia zsh pagherà il costo
+    di riconfigurare l'ambiente, anche quando non ne ha bisogno.
+  </p>
+
+  <h3>La regola pratica</h3>
+
+  <table>
+    <thead>
+      <tr><th>Cosa vuoi configurare</th><th>Dove</th><th>Perché lì</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>PATH, EDITOR, LANG, variabili per i tool</td>
+        <td><code>.zprofile</code></td>
+        <td>Serve alla tua sessione di login — terminal, SSH. Non agli script.</td>
+      </tr>
+      <tr>
+        <td>Alias, funzioni, prompt, plugin</td>
+        <td><code>.zshrc</code></td>
+        <td>Servono solo quando stai scrivendo comandi tu</td>
+      </tr>
+      <tr>
+        <td>Cose che servono anche agli script automatici</td>
+        <td><code>.zshenv</code></td>
+        <td>Caso raro. Esempio: <code>ZDOTDIR</code>. Tienilo quasi vuoto.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="callout warn">
+    <strong>L'errore più comune</strong>
+    <p>Mettere tutto in <code>.zshrc</code>. Funziona nella sessione interattiva normale —
+    ma quando Claude Code, un git hook, o uno script lanciano zsh in background,
+    <code>.zshrc</code> non viene letto e il PATH sparisce. La correzione è spostare
+    le variabili d'ambiente in <code>.zprofile</code>.</p>
+  </div>
+
+  <!-- ─── SEZIONE 3: LEGGERE IL TUO .zshrc ─── -->
+  <h2>Apri il tuo .zshrc e capiscilo</h2>
+
+  <p>
+    Prima di aggiungere qualcosa, leggi quello che già c'è.
+    Il tuo <code>.zshrc</code> è quasi certamente già popolato — da Homebrew, da Oh My Zsh, da tool che hai installato.
+  </p>
+
+  <pre><code>cat ~/.zshrc</code></pre>
+
+  <p>Cerca queste categorie di righe:</p>
+
+  <table>
+    <thead>
+      <tr><th>Tipo di riga</th><th>Come appare</th><th>Cosa fa</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Commento</td>
+        <td><code># questo è un commento</code></td>
+        <td>Ignorato da zsh, documentazione per te</td>
+      </tr>
+      <tr>
+        <td>Variabile d'ambiente</td>
+        <td><code>export EDITOR="nvim"</code></td>
+        <td>Definisce una variabile disponibile ai programmi che avvii</td>
+      </tr>
+      <tr>
+        <td>Alias</td>
+        <td><code>alias ll="ls -la"</code></td>
+        <td>Crea un nome breve per un comando più lungo</td>
+      </tr>
+      <tr>
+        <td>Source di altro file</td>
+        <td><code>source ~/.zsh/plugins/...</code></td>
+        <td>Legge ed esegue un altro file, come se fosse incollato qui</td>
+      </tr>
+      <tr>
+        <td>Aggiunta al PATH</td>
+        <td><code>export PATH="$HOME/bin:$PATH"</code></td>
+        <td>Aggiunge una cartella alla lista dove zsh cerca i programmi</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="callout">
+    <strong>Cosa significa <code>source</code>?</strong>
+    <p>
+      <code>source file</code> (o il sinonimo <code>. file</code>) dice alla shell:
+      <em>"leggi questo file ed esegui ogni riga come se l'avessi digitata tu ora."</em>
+      Per questo <code>source ~/.zshrc</code> ricarica la configurazione senza chiudere il terminale.
+    </p>
+  </div>
+
+  <!-- ─── SEZIONE 4: AGGIUNGERE UN ALIAS ─── -->
+  <h2>Esercizio pratico: aggiungi un alias consapevolmente</h2>
+
+  <p>
+    Un alias è un'abbreviazione che definisci tu. La sintassi è:
+  </p>
+
+  <pre><code>alias nome="comando completo"</code></pre>
+
+  <p>
+    Aggiungi questo alias al tuo <code>.zshrc</code> — con piena comprensione di cosa stai facendo:
+  </p>
+
+  <pre><code># Mostra tutti i file inclusi quelli nascosti, in formato lista
+alias ll="ls -la"</code></pre>
+
+  <p>Passi da seguire:</p>
+
+  <ol style="margin: 1rem 0 1rem 1.5rem; line-height: 2;">
+    <li>Apri il file: <code>open -e ~/.zshrc</code> (TextEdit) oppure <code>nano ~/.zshrc</code></li>
+    <li>Aggiungi la riga in fondo, dopo una riga vuota</li>
+    <li>Salva e chiudi</li>
+    <li>Ricarica senza chiudere il terminale: <code>source ~/.zshrc</code></li>
+    <li>Prova: scrivi <code>ll</code> — dovresti vedere la lista completa dei file</li>
+  </ol>
+
+  <div class="callout tip">
+    <strong>Verifica che l'alias sia attivo</strong>
+    <p><code>alias ll</code> — mostra la definizione attuale dell'alias. Se risponde <code>ll='ls -la'</code>, è attivo.</p>
+  </div>
+
+  <!-- ─── QUIZ ─── -->
+  <h2>Quiz di verifica</h2>
+
+  <div class="quiz"
+       data-correct="b"
+       data-explain="Apri WezTerm → zsh è login E interattiva → legge .zshenv, poi .zprofile, poi .zshrc."
+       data-hint="Ricorda: WezTerm su macOS apre una login shell interattiva. Ripercorri il diagramma.">
+    <h3>1. Apri una nuova finestra in WezTerm. Quali file di configurazione legge zsh, nell'ordine corretto?</h3>
+    <ul class="quiz-options">
+      <li><label><input type="radio" name="q1" value="a"> <code>.zshrc</code> → <code>.zprofile</code> → <code>.zshenv</code></label></li>
+      <li><label><input type="radio" name="q1" value="b"> <code>.zshenv</code> → <code>.zprofile</code> → <code>.zshrc</code></label></li>
+      <li><label><input type="radio" name="q1" value="c"> <code>.zshrc</code> soltanto</label></li>
+      <li><label><input type="radio" name="q1" value="d"> <code>.zprofile</code> → <code>.zshenv</code> → <code>.zshrc</code></label></li>
+    </ul>
+    <button class="quiz-btn">Verifica</button>
+    <div class="quiz-feedback"></div>
+  </div>
+
+  <div class="quiz"
+       data-correct="c"
+       data-explain="PATH va in .zprofile perché deve essere disponibile anche quando zsh è login ma non interattiva (es. SSH senza TTY, script)."
+       data-hint="Pensa: cosa succede se zsh viene avviata da uno script automatico, non da te? Quale file viene letto anche lì?">
+    <h3>2. Vuoi aggiungere <code>/usr/local/bin</code> al PATH. Dove metti la riga <code>export PATH="…"</code>?</h3>
+    <ul class="quiz-options">
+      <li><label><input type="radio" name="q2" value="a"> <code>~/.zshenv</code> — viene letto sempre</label></li>
+      <li><label><input type="radio" name="q2" value="b"> <code>~/.zshrc</code> — è il file principale</label></li>
+      <li><label><input type="radio" name="q2" value="c"> <code>~/.zprofile</code> — per login shell, dove si imposta l'ambiente</label></li>
+      <li><label><input type="radio" name="q2" value="d"> Non importa, funziona uguale ovunque</label></li>
+    </ul>
+    <button class="quiz-btn">Verifica</button>
+    <div class="quiz-feedback"></div>
+  </div>
+
+  <div class="quiz"
+       data-correct="b"
+       data-explain="source esegue il file nella shell corrente. Modifica alias, variabili, funzioni senza aprire una nuova sessione."
+       data-hint="Pensa a cosa fa source: non apre una nuova shell, opera su quella attuale.">
+    <h3>3. Hai modificato <code>.zshrc</code>. Esegui <code>source ~/.zshrc</code>. Cosa succede?</h3>
+    <ul class="quiz-options">
+      <li><label><input type="radio" name="q3" value="a"> Si apre una nuova finestra di terminale con la config aggiornata</label></li>
+      <li><label><input type="radio" name="q3" value="b"> Il file viene riletto ed eseguito nella shell aperta, senza chiuderla</label></li>
+      <li><label><input type="radio" name="q3" value="c"> Il file viene compilato e salvato in formato binario</label></li>
+      <li><label><input type="radio" name="q3" value="d"> Viene creato un backup di <code>.zshrc</code> prima di caricare le modifiche</label></li>
+    </ul>
+    <button class="quiz-btn">Verifica</button>
+    <div class="quiz-feedback"></div>
+  </div>
+
+  <!-- ─── FONTE PRIMARIA ─── -->
+  <h2>Fonte primaria consigliata</h2>
+
+  <p>
+    <a href="https://zsh.sourceforge.io/Doc/Release/Files.html" target="_blank" rel="noopener">
+      zsh documentation — Files (zsh.sourceforge.io)
+    </a> — la fonte ufficiale sulla gerarchia dei file di startup.
+    È tecnica ma breve: vale la pena leggerla una volta per avere la mappa definitiva.
+  </p>
+
+  <p>
+    Per un'introduzione più narrativa:
+    <a href="https://scriptingosx.com/2019/06/moving-to-zsh-part-2-configuration-files/" target="_blank" rel="noopener">
+      Moving to Zsh, Part 2 — Configuration Files (scriptingosx.com)
+    </a>
+    — scritto per macOS, chiaro e pratico.
+    <cite>Fonte: Armin Briegel, scriptingosx.com</cite>
+  </p>
+
+  <!-- ─── CONNESSIONE ALLA MISSIONE ─── -->
+  <h2>Dove porta questa lezione</h2>
+
+  <p>
+    Ora sai <em>dove mettere cosa</em> nel tuo <code>.zshrc</code>.
+    La prossima lezione entra dentro <code>.zshrc</code> più in profondità:
+    prompt, completion, e le feature di zsh che rendono il terminale davvero tuo.
+    Dopo, arriva tmux — che usa le sue convenzioni di configurazione, ma segue la stessa logica.
+  </p>
+
+  <!-- ─── NAV ─── -->
+  <nav class="nav">
+    <a href="0001c-shell-e-multiplexer.html">← 01c: Shell e Multiplexer</a>
+    <a href="0002b-zsh-pratica.html">02b: zsh — Prompt e completion →</a>
+  </nav>
+
+  <div class="ask-teacher">
+    <strong>Hai domande?</strong>
+    Scrivi al tuo insegnante direttamente nella chat.
+    Se qualcosa non è chiaro, una domanda specifica ("non capisco perché PATH va in .zprofile")
+    vale più di rileggere la lezione da capo.
+  </div>
+
+</div>
+
+<script src="../assets/quiz.js"></script>
+<script src="../assets/copy-commands.js"></script>
+</body>
+</html>

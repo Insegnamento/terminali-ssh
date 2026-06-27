@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>02b — zsh: Prompt e completion</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="container">
+
+  <p class="lesson-meta">
+    <span>Lezione 02b</span>
+    <span>~20 minuti</span>
+    <span>Livello: fondamenta</span>
+  </p>
+
+  <h1>zsh: Prompt e completion</h1>
+  <p>Costruire il prompt da zero, pezzo per pezzo — e capire come funziona la completion</p>
+
+  <div class="callout">
+    <strong>Connessione a 02a</strong>
+    <p>Nella lezione 02a hai imparato <em>dove</em> mettere le cose: alias, prompt e plugin vanno in <code>.zshrc</code>.
+    Questa lezione ti mostra <em>cosa</em> metterci — partendo dal prompt, la cosa più visibile.</p>
+  </div>
+
+  <!-- ─── SEZIONE 1: IL PROMPT ─── -->
+  <h2>Il prompt</h2>
+
+  <p>
+    Il prompt è la riga che zsh stampa prima di aspettare che tu scriva.
+    Di default su macOS è qualcosa come <code>giulio@MacBook ~ %</code>.
+    È controllato dalla variabile <strong><code>PROMPT</code></strong> nel tuo <code>.zshrc</code>.
+  </p>
+
+  <p>
+    La cosa importante: puoi cambiarla <strong>in tempo reale</strong>, senza toccare file.
+    Apri il terminale e prova subito:
+  </p>
+
+  <pre><code>PROMPT='ciao > '</code></pre>
+
+  <p>
+    Il prompt cambia immediatamente. Non è permanente — quando chiudi la sessione torna com'era.
+    Questo ti permette di sperimentare senza rischi prima di scrivere nel file.
+  </p>
+
+  <h3>La sintassi delle sequenze %</h3>
+
+  <p>
+    zsh ha un suo linguaggio per costruire il prompt. Ogni sequenza che inizia con
+    <code>%</code> viene sostituita da un valore reale quando il prompt viene disegnato.
+  </p>
+
+  <div class="diagram">Sequenza   Cosa produce                      Esempio
+─────────────────────────────────────────────────────────
+%n         nome utente                      giulio
+%m         hostname (nome del Mac)          MacBook-Pro
+%~         directory corrente, ~ per home   ~/progetti/mio-repo
+%d         directory corrente, percorso     /Users/giulio/progetti/mio-repo
+           completo (senza abbreviazioni)
+%#         $ se utente normale, # se root   %
+%?         codice di uscita ultimo comando  0 (ok) oppure 1, 127…
+%%         un % letterale                   %</div>
+
+  <h3>Esercizio: costruisci il prompt pezzo per pezzo</h3>
+
+  <p>
+    Prova questi comandi in sequenza nel terminale. Ogni riga aggiunge un elemento:
+  </p>
+
+  <pre><code># Solo la directory
+PROMPT='%~ '
+
+# Directory + simbolo ($ o #)
+PROMPT='%~ %# '
+
+# Aggiungi il colore alla directory
+PROMPT='%F{blue}%~%f %# '
+
+# Metti in grassetto la directory
+PROMPT='%B%F{blue}%~%f%b %# '</code></pre>
+
+  <p>
+    La struttura del colore è sempre: <code>%F{colore}</code> per aprire,
+    <code>%f</code> per chiudere. Come i tag HTML — ogni apertura ha la sua chiusura.
+    Lo stesso vale per il grassetto: <code>%B</code> apre, <code>%b</code> chiude.
+  </p>
+
+  <table>
+    <thead>
+      <tr><th>Sequenza</th><th>Cosa fa</th><th>Chiusura</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>%F{blue}</code></td><td>Colore testo: blue, green, red, yellow, cyan…</td><td><code>%f</code></td></tr>
+      <tr><td><code>%K{color}</code></td><td>Colore sfondo</td><td><code>%k</code></td></tr>
+      <tr><td><code>%B</code></td><td>Grassetto</td><td><code>%b</code></td></tr>
+      <tr><td><code>%U</code></td><td>Sottolineato</td><td><code>%u</code></td></tr>
+    </tbody>
+  </table>
+
+  <h3>Rendi il prompt permanente</h3>
+
+  <p>
+    Quando sei soddisfatto, aggiungi la riga al tuo <code>.zshrc</code>:
+  </p>
+
+  <pre><code># Prompt: directory in blu grassetto + simbolo
+PROMPT='%B%F{blue}%~%f%b %# '</code></pre>
+
+  <p>
+    Poi ricarica: <code>source ~/.zshrc</code>. Da quel momento sarà il tuo prompt permanente.
+  </p>
+
+  <div class="callout tip">
+    <strong>Verso il prompt con branch git</strong>
+    <p>
+      Più avanti nella sequenza — quando arriveremo a git worktrees — vedrai come aggiungere
+      il branch git corrente al prompt. È uno step naturale dopo aver capito la struttura base.
+      Per ora tieni il prompt semplice.
+    </p>
+  </div>
+
+  <!-- ─── SEZIONE 2: COMPLETION ─── -->
+  <h2>La completion</h2>
+
+  <p>
+    Quando premi <kbd>Tab</kbd> in zsh, si attiva il sistema di completion.
+    Ma a differenza di bash, in zsh questo sistema <strong>non è attivo di default</strong>:
+    va inizializzato esplicitamente nel <code>.zshrc</code>.
+  </p>
+
+  <p>
+    La riga che fa questo è:
+  </p>
+
+  <pre><code>autoload -Uz compinit && compinit</code></pre>
+
+  <p>
+    Decodificata pezzo per pezzo:
+  </p>
+
+  <table>
+    <thead>
+      <tr><th>Pezzo</th><th>Significa</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>autoload -Uz compinit</code></td><td>Carica la funzione <code>compinit</code> dalla libreria zsh, senza eseguirla ancora (<code>-U</code> = ignora alias, <code>-z</code> = usa lo stile zsh)</td></tr>
+      <tr><td><code>&&</code></td><td>Esegui il secondo comando solo se il primo è riuscito</td></tr>
+      <tr><td><code>compinit</code></td><td>Inizializza il sistema di completion: carica le funzioni di completamento per i comandi che conosce</td></tr>
+    </tbody>
+  </table>
+
+  <p>
+    Dopo questa riga, Tab non completa solo i nomi di file — completa anche
+    i flag dei comandi, i branch git, i container Docker, le opzioni di <code>brew</code>, e molto altro,
+    a seconda dei tool installati.
+  </p>
+
+  <h3>Una configurazione utile</h3>
+
+  <p>
+    Questa <code>zstyle</code> abilita un menu di selezione quando ci sono più opzioni —
+    puoi navigare con le frecce:
+  </p>
+
+  <pre><code>zstyle ':completion:*' menu select</code></pre>
+
+  <p>
+    Va messa nel <code>.zshrc</code> <strong>dopo</strong> la riga di <code>compinit</code>.
+    Non è obbligatoria, ma cambia sensibilmente l'esperienza.
+  </p>
+
+  <div class="callout">
+    <strong>Perché <code>zstyle</code> e non una variabile normale?</strong>
+    <p>
+      Il sistema di completion di zsh è configurabile in modo molto granulare —
+      puoi dare regole diverse per comandi diversi, contesti diversi, tipi di argomento diversi.
+      <code>zstyle</code> è il meccanismo che gestisce questa granularità:
+      il pattern <code>':completion:*'</code> dice "questa regola vale per tutta la completion".
+      Per ora non devi capirlo a fondo — basta sapere che è il posto giusto dove mettere queste opzioni.
+    </p>
+  </div>
+
+  <h3>Il blocco completo da aggiungere al .zshrc</h3>
+
+  <pre><code># Prompt
+PROMPT='%B%F{blue}%~%f%b %# '
+
+# Completion
+autoload -Uz compinit && compinit
+zstyle ':completion:*' menu select</code></pre>
+
+  <!-- ─── QUIZ ─── -->
+  <h2>Quiz di verifica</h2>
+
+  <div class="quiz"
+       data-correct="b"
+       data-explain="%~ mostra il percorso con ~ al posto di /Users/nome. %d mostra il percorso completo."
+       data-hint="Guarda la tabella delle sequenze. Quale abbrevia la home con ~?">
+    <h3>1. Vuoi che il prompt mostri <code>~/progetti</code> invece di <code>/Users/giulio/progetti</code>. Quale sequenza usi?</h3>
+    <ul class="quiz-options">
+      <li><label><input type="radio" name="q1" value="a"> <code>%d</code> — percorso corrente senza abbreviazione ~</label></li>
+      <li><label><input type="radio" name="q1" value="b"> <code>%~</code> — percorso corrente con ~ per la home</label></li>
+      <li><label><input type="radio" name="q1" value="c"> <code>%n</code> — nome utente con abbreviazione home</label></li>
+      <li><label><input type="radio" name="q1" value="d"> <code>%m</code> — hostname con abbreviazione della home</label></li>
+    </ul>
+    <button class="quiz-btn">Verifica</button>
+    <div class="quiz-feedback"></div>
+  </div>
+
+  <div class="quiz"
+       data-correct="c"
+       data-explain="Assegnare una variabile nella sessione corrente ha effetto immediato. Non serve source, non serve riaprire il terminale."
+       data-hint="Stai modificando una variabile della shell, non un file. Quando ha effetto una variabile?">
+    <h3>2. Hai scritto <code>PROMPT='test %# '</code> nel terminale. Il cambio è visibile subito o serve altro?</h3>
+    <ul class="quiz-options">
+      <li><label><input type="radio" name="q2" value="a"> Solo alla prossima apertura del terminale</label></li>
+      <li><label><input type="radio" name="q2" value="b"> Solo dopo aver eseguito <code>source ~/.zshrc</code></label></li>
+      <li><label><input type="radio" name="q2" value="c"> Subito, nella sessione corrente aperta</label></li>
+      <li><label><input type="radio" name="q2" value="d"> Solo dopo aver fatto source del file <code>~/.zprofile</code></label></li>
+    </ul>
+    <button class="quiz-btn">Verifica</button>
+    <div class="quiz-feedback"></div>
+  </div>
+
+  <div class="quiz"
+       data-correct="b"
+       data-explain="autoload -Uz compinit carica la funzione, && compinit la esegue. Insieme attivano il sistema di completion di zsh."
+       data-hint="Ricorda: il sistema di completion va inizializzato esplicitamente. Come si chiama la funzione di inizializzazione?">
+    <h3>3. Quale riga nel <code>.zshrc</code> attiva il sistema di completion di zsh?</h3>
+    <ul class="quiz-options">
+      <li><label><input type="radio" name="q3" value="a"> <code>enable zsh-completion --init</code></label></li>
+      <li><label><input type="radio" name="q3" value="b"> <code>autoload -Uz compinit && compinit</code></label></li>
+      <li><label><input type="radio" name="q3" value="c"> <code>source /etc/zsh/completion.zsh</code></label></li>
+      <li><label><input type="radio" name="q3" value="d"> <code>zsh --completion-mode interactive</code></label></li>
+    </ul>
+    <button class="quiz-btn">Verifica</button>
+    <div class="quiz-feedback"></div>
+  </div>
+
+  <!-- ─── FONTE PRIMARIA ─── -->
+  <h2>Fonte primaria consigliata</h2>
+
+  <p>
+    <a href="https://zsh.sourceforge.io/Doc/Release/Prompt-Expansion.html" target="_blank" rel="noopener">
+      zsh documentation — Prompt Expansion (zsh.sourceforge.io)
+    </a> — la lista completa delle sequenze <code>%</code> disponibili nel prompt.
+    Vale la pena tenerla aperta mentre sperimenti.
+  </p>
+
+  <!-- ─── CONNESSIONE ALLA MISSIONE ─── -->
+  <h2>Dove porta questa lezione</h2>
+
+  <p>
+    Ora il tuo <code>.zshrc</code> ha un prompt che hai costruito tu, sapendo cosa fa ogni parte,
+    e la completion attiva. La prossima lezione è <strong>tmux</strong>: sessioni persistenti
+    che sopravvivono alla chiusura del terminale — fondamentali per il workflow con Claude Code
+    su più progetti in parallelo.
+  </p>
+
+  <!-- ─── NAV ─── -->
+  <nav class="nav">
+    <a href="0002a-zsh-startup.html">← 02a: Startup e configurazione</a>
+    <a href="0003-tmux-sessioni.html">03: tmux — Sessioni persistenti →</a>
+  </nav>
+
+  <div class="ask-teacher">
+    <strong>Hai domande?</strong>
+    Scrivi al tuo insegnante direttamente nella chat.
+    Se qualcosa non torna — una sequenza % che non capisce, un comportamento strano
+    del Tab — una domanda specifica vale più di rileggere da capo.
+  </div>
+
+</div>
+
+<script src="../assets/quiz.js"></script>
+<script src="../assets/copy-commands.js"></script>
+</body>
+</html>
