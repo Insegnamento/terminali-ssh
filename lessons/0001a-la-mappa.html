@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>01a — La mappa: emulatore, shell, multiplexer</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="container">
+
+  <p class="lesson-meta">
+    <span>Lezione 01a</span>
+    <span>~10 minuti</span>
+    <span>Livello: fondamenta</span>
+  </p>
+
+  <h1>La mappa del terminale</h1>
+  <p>Emulatore · Shell · Multiplexer — tre strati, tre ruoli diversi</p>
+
+  <!-- ─── OBIETTIVO ─── -->
+  <h2>Cosa imparerai</h2>
+  <p>
+    Apri WezTerm, digiti un comando, ottieni una risposta. Ma <em>chi</em> fa cosa?
+    Al termine di questa lezione saprai collocare ogni strumento — Terminal.app,
+    WezTerm, Warp, zsh, sh, tmux — nel giusto strato. Questo modello mentale è
+    la chiave per tutto ciò che viene dopo.
+  </p>
+
+  <!-- ─── LA MAPPA ─── -->
+  <h2>I tre strati</h2>
+
+  <svg class="diagram-svg" viewBox="0 0 600 216" xmlns="http://www.w3.org/2000/svg" aria-label="I tre strati del terminale">
+    <defs><clipPath id="cl-layers"><rect width="600" height="216" rx="6"/></clipPath></defs>
+    <g clip-path="url(#cl-layers)">
+      <rect width="600" height="72" fill="#eff6ff"/>
+      <rect y="72" width="600" height="72" fill="#f0fdf4"/>
+      <rect y="144" width="600" height="72" fill="#fff7ed"/>
+    </g>
+    <rect x=".75" y=".75" width="598.5" height="214.5" rx="5.25" fill="none" stroke="#e0dcd4" stroke-width="1.5"/>
+    <line x1="0" y1="72" x2="600" y2="72" stroke="#e0dcd4" stroke-width="1.5"/>
+    <line x1="0" y1="144" x2="600" y2="144" stroke="#e0dcd4" stroke-width="1.5"/>
+    <text x="16" y="22" font-family="'SF Mono','Fira Code',monospace" font-size="10.5" font-weight="700" fill="#2563eb" letter-spacing=".08em">STRATO 3 — MULTIPLEXER</text>
+    <text x="16" y="43" font-family="'SF Mono','Fira Code',monospace" font-size="13" fill="#1a1a1a">tmux · Zellij</text>
+    <text x="16" y="61" font-family="'SF Mono','Fira Code',monospace" font-size="11" fill="#666">Gestisce sessioni, finestre e pannelli dentro la shell</text>
+    <text x="16" y="94" font-family="'SF Mono','Fira Code',monospace" font-size="10.5" font-weight="700" fill="#2563eb" letter-spacing=".08em">STRATO 2 — SHELL</text>
+    <text x="16" y="115" font-family="'SF Mono','Fira Code',monospace" font-size="13" fill="#1a1a1a">sh · bash · zsh · fish</text>
+    <text x="16" y="133" font-family="'SF Mono','Fira Code',monospace" font-size="11" fill="#666">Interpreta i tuoi comandi e li esegue</text>
+    <text x="16" y="166" font-family="'SF Mono','Fira Code',monospace" font-size="10.5" font-weight="700" fill="#2563eb" letter-spacing=".08em">STRATO 1 — EMULATORE DI TERMINALE</text>
+    <text x="16" y="187" font-family="'SF Mono','Fira Code',monospace" font-size="13" fill="#1a1a1a">Terminal.app · WezTerm · Warp · iTerm2</text>
+    <text x="16" y="205" font-family="'SF Mono','Fira Code',monospace" font-size="11" fill="#666">Disegna i pixel sullo schermo, gestisce la tastiera</text>
+  </svg>
+
+  <div class="callout tip">
+    <strong>Regola d'oro</strong>
+    Ogni strato <em>non sa niente</em> degli strati sopra di sé.
+    L'emulatore non sa che shell stai usando. La shell non sa che esiste tmux.
+    Puoi sostituire uno strato senza toccare gli altri.
+  </div>
+
+  <!-- ─── UN PARAGRAFO PER STRATO ─── -->
+  <h2>Cosa fa ciascuno strato</h2>
+
+  <p>
+    <strong>Strato 1 — L'emulatore</strong> è la finestra grafica che vedi.
+    Gestisce tastiera e schermo: traduce i tasti premuti in byte, e trasforma
+    i byte ricevuti in pixel. Non sa niente di comandi o programmi — passa solo
+    byte avanti e indietro attraverso un canale virtuale chiamato <strong>PTY</strong>.
+  </p>
+
+  <p>
+    <strong>Strato 2 — La shell</strong> è il programma che legge quello che
+    scrivi e lo esegue. Quando scrivi <code>ls</code>, è la shell che trova il
+    binario sul filesystem e lo avvia come processo figlio. Non disegna nulla
+    — manda solo testo all'emulatore.
+  </p>
+
+  <p>
+    <strong>Strato 3 — Il multiplexer</strong> è un processo opzionale che si
+    inserisce tra emulatore e shell. Permette di avere più shell parallele
+    dentro un'unica finestra e — soprattutto — di far sopravvivere le sessioni
+    alla chiusura dell'emulatore o alla perdita di una connessione SSH.
+  </p>
+
+  <!-- ─── CARD NAVIGAZIONE ─── -->
+  <h2>Approfondisci ogni strato</h2>
+
+  <div class="lesson-cards">
+    <a class="lesson-card lesson-card--emulatore" href="0001b-emulatore.html">
+      <div class="lesson-card-label">Lezione 01b</div>
+      <div class="lesson-card-title">L'emulatore di terminale</div>
+      <div class="lesson-card-desc">PTY master/slave, sequenze di escape ANSI,
+        perché si chiama emulatore, confronto tra WezTerm, iTerm2, Warp.</div>
+      <div class="lesson-card-cta">Vai alla lezione →</div>
+    </a>
+    <a class="lesson-card lesson-card--shell" href="0001c-shell-e-multiplexer.html">
+      <div class="lesson-card-label">Lezione 01c</div>
+      <div class="lesson-card-title">Shell e Multiplexer</div>
+      <div class="lesson-card-desc">Genealogia delle shell, POSIX, fork/exec/wait,
+        tmux server/client, sessioni persistenti, SSH remoto.</div>
+      <div class="lesson-card-cta">Vai alla lezione →</div>
+    </a>
+  </div>
+
+  <!-- ─── QUIZ ─── -->
+  <h2>Metti alla prova la mappa</h2>
+
+  <div class="quiz" data-correct="shell"
+       data-explain="La shell (zsh, bash) interpreta i comandi e avvia i processi. L'emulatore disegna solo il testo — non sa nemmeno cosa sia 'ls'."
+       data-hint="Pensa a chi 'legge' quello che scrivi e trova il programma giusto da avviare.">
+    <h3>Quiz 1 — Chi interpreta i tuoi comandi?</h3>
+    <p>Scrivi <code>ls -la</code> e premi Invio. Qual è il componente che trova il programma <code>ls</code> e lo avvia?</p>
+    <ul class="quiz-options">
+      <li><label><input type="radio" name="q1" value="emulator"> L'emulatore di terminale</label></li>
+      <li><label><input type="radio" name="q1" value="shell"> La shell (zsh/bash)</label></li>
+      <li><label><input type="radio" name="q1" value="tmux"> Il multiplexer tmux</label></li>
+      <li><label><input type="radio" name="q1" value="kernel"> Il kernel macOS</label></li>
+    </ul>
+    <button class="quiz-btn">Verifica</button>
+    <div class="quiz-feedback"></div>
+  </div>
+
+  <div class="quiz" data-correct="emulator"
+       data-explain="I colori sono sequenze ANSI nel testo. L'emulatore le interpreta e disegna i pixel colorati. git scrive i byte ESC[31m nel PTY, ma è l'emulatore che li traduce in pixel rossi."
+       data-hint="Chi 'disegna' pixel sullo schermo?">
+    <h3>Quiz 2 — Chi mostra i colori?</h3>
+    <p>Il comando <code>git status</code> mostra testo rosso e verde. Chi è responsabile di disegnare quei colori?</p>
+    <ul class="quiz-options">
+      <li><label><input type="radio" name="q2" value="git"> Il programma git</label></li>
+      <li><label><input type="radio" name="q2" value="shell"> La shell zsh</label></li>
+      <li><label><input type="radio" name="q2" value="emulator"> L'emulatore di terminale</label></li>
+      <li><label><input type="radio" name="q2" value="tmux"> tmux</label></li>
+    </ul>
+    <button class="quiz-btn">Verifica</button>
+    <div class="quiz-feedback"></div>
+  </div>
+
+  <!-- ─── ESERCIZIO ─── -->
+  <h2>Esercizio pratico</h2>
+
+  <h3>Esercizio 1 — Identifica i tre strati</h3>
+  <p>Verifica con i tuoi occhi cosa stai usando:</p>
+  <pre><code># Strato 2: quale shell e versione?
+echo $SHELL && echo $0 && zsh --version
+
+# Strato 1: quale emulatore e quale PTY sei tu?
+echo $TERM           # es. xterm-256color
+tty                  # es. /dev/ttys003
+tput colors          # quanti colori supporta l'emulatore
+
+# Strato 3: sei dentro tmux?
+echo $TMUX           # vuoto = no; path = sì</code></pre>
+
+  <!-- ─── NAVIGAZIONE ─── -->
+  <div class="nav">
+    <span>← nessuna lezione precedente</span>
+    <a href="0001b-emulatore.html">01b: L'emulatore →</a>
+  </div>
+
+  <!-- ─── ASK TEACHER ─── -->
+  <div class="ask-teacher">
+    <strong>Hai domande?</strong>
+    Qualcosa non è chiaro? Torna alla chat e chiedi. Sono il tuo insegnante —
+    posso approfondire qualsiasi punto di questa lezione, darti altri esempi,
+    o aiutarti se l'esercizio pratico non funziona come ti aspetti.
+  </div>
+
+</div>
+<script src="../assets/quiz.js"></script>
+<script src="../assets/copy-commands.js"></script>
+<script src="../assets/platform-tabs.js"></script>
+</body>
+</html>

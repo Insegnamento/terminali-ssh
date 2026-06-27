@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>01c — Shell e Multiplexer</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="container">
+
+  <p class="lesson-meta">
+    <span>Lezione 01c</span>
+    <span>~25 minuti</span>
+    <span>Livello: fondamenta</span>
+  </p>
+
+  <h1>Shell e Multiplexer</h1>
+  <p>Come la shell esegue i programmi e perché tmux è più di una finestra</p>
+
+  <!-- ─── STRATO 2: SHELL ─── -->
+  <h2>Strato 2 — La shell</h2>
+
+  <p>
+    La shell è il <strong>programma che interpreta i tuoi comandi</strong>.
+    Quando scrivi <code>ls -la</code>, è la shell che:
+  </p>
+  <ul>
+    <li>analizza la riga di testo</li>
+    <li>trova il programma <code>ls</code> sul filesystem</li>
+    <li>lo avvia come processo figlio</li>
+    <li>mostra l'output nel terminale</li>
+  </ul>
+
+  <p>
+    La shell non disegna niente sullo schermo — manda solo testo al PTY,
+    che l'emulatore interpreta e disegna.
+  </p>
+
+  <h3>Albero genealogico delle shell</h3>
+
+  <div class="diagram">sh  (Bourne Shell, 1979) — lo standard POSIX, il minimo comune denominatore
+ └─► bash (1989) — aggiunge: completion, history, array, ps1 avanzato
+      └─► zsh  (1990) — aggiunge: completion intelligente, temi, plugin, globbing
+ └─► dash (2002) — sh ultra-leggero, usato come /bin/sh su Debian/Ubuntu
+ └─► fish (2005) — sintassi diversa, non POSIX, autocompletion visuale</div>
+
+  <table>
+    <thead>
+      <tr><th>Shell</th><th>Quando la usi</th><th>File di config</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>sh</code></td>
+        <td>Script portabili, shebang <code>#!/bin/sh</code></td>
+        <td>—</td>
+      </tr>
+      <tr>
+        <td><code>bash</code></td>
+        <td>Shell di default su Linux, scripting avanzato</td>
+        <td><code>~/.bashrc</code>, <code>~/.bash_profile</code></td>
+      </tr>
+      <tr>
+        <td><code>zsh</code></td>
+        <td>Shell di default su macOS (Catalina+), uso quotidiano</td>
+        <td><code>~/.zshrc</code>, <code>~/.zprofile</code></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>POSIX: il contratto comune</h3>
+
+  <p>
+    Hai notato che il diagramma chiama <code>sh</code> "lo standard POSIX".
+    Cos'è POSIX?
+  </p>
+
+  <p>
+    <strong>POSIX</strong> (Portable Operating System Interface) è uno standard
+    IEEE che definisce un'interfaccia comune tra sistemi operativi Unix-like: un
+    contratto scritto che dice <em>"se il tuo OS rispetta queste regole, qualunque
+    programma scritto per POSIX girerà su di esso senza modifiche."</em>
+  </p>
+
+  <p>Cosa standardizza:</p>
+
+  <table>
+    <thead>
+      <tr><th>Area</th><th>Cosa garantisce</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Chiamate di sistema</strong></td>
+        <td><code>open()</code>, <code>read()</code>, <code>fork()</code>, <code>exec()</code> — come un programma parla col kernel</td>
+      </tr>
+      <tr>
+        <td><strong>La shell</strong></td>
+        <td>Sintassi di <code>sh</code>, variabili d'ambiente, pipe <code>|</code>, redirezione <code>&gt;</code></td>
+      </tr>
+      <tr>
+        <td><strong>Utilità da riga di comando</strong></td>
+        <td><code>ls</code>, <code>cat</code>, <code>grep</code>, <code>awk</code>, <code>sed</code> — comportamento e flag garantiti</td>
+      </tr>
+      <tr>
+        <td><strong>Il terminale (TTY/PTY)</strong></td>
+        <td>Interfaccia <code>termios</code> — segnali da tastiera, modalità raw vs cooked</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p>Perché ti riguarda direttamente:</p>
+
+  <ul>
+    <li>
+      <strong>macOS è certificato POSIX</strong> (dal 2007). È Unix. Per questo
+      <code>/dev/ttysN</code>, <code>fork()</code>, <code>SIGWINCH</code> funzionano
+      come su Linux — stessi meccanismi, stesso contratto.
+    </li>
+    <li>
+      <strong>Linux non è certificato</strong> (la certificazione costa), ma è
+      <em>de facto</em> compatibile al 99%.
+    </li>
+    <li>
+      <strong>Windows non è POSIX</strong> — ecco perché PowerShell è completamente
+      diverso, e perché WSL (Windows Subsystem for Linux) esiste: porta un kernel
+      Linux dentro Windows per avere compatibilità POSIX.
+    </li>
+  </ul>
+
+  <div class="callout tip">
+    <strong>La riga <code>#!/bin/sh</code> negli script</strong>
+    Quando uno script inizia con <code>#!/bin/sh</code> invece di
+    <code>#!/bin/bash</code> o <code>#!/bin/zsh</code>, significa: <em>"scrivo
+    solo POSIX puro, giro ovunque"</em>. Niente array bash, niente globbing zsh.
+    È la scelta giusta per script di installazione o tool open source che devono
+    girare su qualsiasi Unix — macOS, Linux, BSD.
+  </div>
+
+  <div class="callout tip">
+    <strong>Perché zsh su macOS?</strong>
+    Apple ha sostituito bash con zsh nel 2019 (macOS Catalina) per motivi di
+    licenza: bash 3.2 è l'ultima versione con licenza GPLv2; le versioni
+    successive usano GPLv3, che Apple non vuole includere.
+    zsh è licenziato MIT.
+    <cite>→ <a href="https://support.apple.com/en-us/102360" target="_blank">Apple: Use zsh as the default shell</a></cite>
+  </div>
+
+  <h3>Cosa fa la shell quando lanci un programma</h3>
+
+  <p>
+    Scrivi <code>ls</code> e premi Invio. La shell non esegue <code>ls</code>
+    direttamente — esegue tre operazioni di sistema in sequenza:
+  </p>
+
+  <table>
+    <thead>
+      <tr><th>Passo</th><th>Syscall</th><th>Cosa succede</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>1</td>
+        <td><code>fork()</code></td>
+        <td>Il kernel crea una copia identica della shell — un processo figlio con gli stessi file, variabili, PTY</td>
+      </tr>
+      <tr>
+        <td>2</td>
+        <td><code>exec()</code></td>
+        <td>Il figlio <em>sostituisce sé stesso</em> con il binario <code>/bin/ls</code>. La shell madre non viene toccata</td>
+      </tr>
+      <tr>
+        <td>3</td>
+        <td><code>wait()</code></td>
+        <td>La shell madre si ferma ad aspettare che <code>ls</code> termini, poi ridà il prompt</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <svg class="diagram-svg" viewBox="0 0 440 360" xmlns="http://www.w3.org/2000/svg" aria-label="Flowchart fork exec wait">
+    <defs>
+      <marker id="a-fk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto" markerUnits="userSpaceOnUse">
+        <path d="M0,1 L9,5 L0,9 Z" fill="#666"/>
+      </marker>
+    </defs>
+    <!-- Box 1: zsh padre -->
+    <rect x="100" y="10" width="240" height="55" rx="6" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.5"/>
+    <text x="220" y="33" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="14" font-weight="700" fill="#16a34a">zsh</text>
+    <text x="220" y="52" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="10" fill="#666">PID 42 — processo padre</text>
+    <!-- Freccia 1 -->
+    <line x1="220" y1="65" x2="220" y2="96" stroke="#666" stroke-width="1.5" marker-end="url(#a-fk)"/>
+    <text x="234" y="84" font-family="'SF Mono','Fira Code',monospace" font-size="11" fill="#555" font-style="italic">fork()</text>
+    <!-- Box 2: figlio -->
+    <rect x="100" y="105" width="240" height="55" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+    <text x="220" y="128" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="14" font-weight="700" fill="#2563eb">zsh-figlio</text>
+    <text x="220" y="148" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="10" fill="#666">PID 43 — copia identica di zsh</text>
+    <!-- Freccia 2 -->
+    <line x1="220" y1="160" x2="220" y2="191" stroke="#666" stroke-width="1.5" marker-end="url(#a-fk)"/>
+    <text x="234" y="179" font-family="'SF Mono','Fira Code',monospace" font-size="11" fill="#555" font-style="italic">exec("/bin/ls")</text>
+    <!-- Box 3: ls -->
+    <rect x="100" y="200" width="240" height="55" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+    <text x="220" y="223" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="14" font-weight="700" fill="#2563eb">ls</text>
+    <text x="220" y="243" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="10" fill="#666">PID 43 — codice sostituito da exec</text>
+    <!-- Freccia 3 -->
+    <line x1="220" y1="255" x2="220" y2="286" stroke="#666" stroke-width="1.5" marker-end="url(#a-fk)"/>
+    <text x="234" y="274" font-family="'SF Mono','Fira Code',monospace" font-size="11" fill="#555" font-style="italic">exit() → wait()</text>
+    <!-- Box 4: prompt -->
+    <rect x="100" y="295" width="240" height="55" rx="6" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.5"/>
+    <text x="220" y="318" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="14" font-weight="700" fill="#16a34a">zsh</text>
+    <text x="220" y="338" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="10" fill="#666">PID 42 — ritorna il prompt</text>
+  </svg>
+
+  <p>
+    Il figlio <strong>eredita</strong> tutto dalla shell madre: variabili
+    d'ambiente, file descriptor aperti, connessione al PTY.
+  </p>
+
+  <div class="callout">
+    <strong>Syscall</strong>
+    <code>fork()</code>, <code>exec()</code> e <code>wait()</code> sono
+    <em>chiamate di sistema</em> (system call): istruzioni che un programma
+    manda direttamente al kernel per chiedere operazioni che solo il kernel
+    può fare — creare processi, accedere ai file, allocare memoria.
+    Sono parte dello standard POSIX: funzionano identiche su macOS e Linux.
+  </div>
+
+  <h4>Vederlo dal vivo</h4>
+
+  <p>
+    Esistono strumenti che intercettano le syscall in tempo reale e le
+    stampano mentre avvengono. Il più leggibile è <code>execsnoop</code>,
+    che mostra ogni <code>exec()</code> nel sistema:
+  </p>
+
+  <div class="platform-tabs">
+    <div class="platform-tab-bar">
+      <button class="platform-tab-btn" data-platform="macos">macOS</button>
+      <button class="platform-tab-btn" data-platform="linux">Linux</button>
+    </div>
+    <div class="platform-tab-panel" data-platform="macos">
+      <pre><code># macOS ha due livelli di protezione:
+# - SIP blocca DTrace → execsnoop non funziona
+# - TCC richiede Full Disk Access per eslogger
+#
+# Setup una-tantum: Impostazioni di Sistema → Privacy e sicurezza
+# → Accesso completo al disco → aggiungi il tuo terminale (WezTerm, iTerm2…)
+# Poi riapri il terminale.
+
+# Finestra 1 — avvia eslogger (macOS 13+, richiede sudo + Full Disk Access)
+sudo eslogger exec | jq '.process.executable.path'
+
+# Finestra 2 — esegui qualcosa
+ls
+git status
+
+# In finestra 1 vedi apparire, es.:
+# "/bin/ls"
+# "/usr/bin/git"
+
+# Se non hai jq:
+sudo eslogger exec | python3 -c "
+import sys, json
+for line in sys.stdin:
+    try: print(json.loads(line)['process']['executable']['path'])
+    except: pass
+"</code></pre>
+    </div>
+    <div class="platform-tab-panel" data-platform="linux">
+      <pre><code># Installa execsnoop (parte di bcc-tools)
+# Debian/Ubuntu:
+sudo apt install bpfcc-tools
+sudo execsnoop-bpfcc
+
+# Alternativa sempre disponibile: strace
+# Vedi fork+exec mentre zsh lancia ls:
+strace -e trace=fork,execve,wait4 -f zsh -c "ls > /dev/null" 2>&1 | grep -E "fork|exec|wait"</code></pre>
+    </div>
+  </div>
+
+  <div class="callout tip">
+    <strong>Perché fork() invece di creare un processo da zero?</strong>
+    Creare un processo da zero richiederebbe di copiare esplicitamente ogni
+    variabile d'ambiente, ogni file aperto, ogni impostazione del PTY. Con
+    <code>fork()</code> il kernel fa una copia ottimizzata (copy-on-write:
+    i dati non vengono copiati fisicamente finché il figlio non li modifica).
+    Il figlio eredita tutto, poi <code>exec()</code> sostituisce solo il
+    codice da eseguire. Elegante e veloce.
+  </div>
+
+  <!-- ─── STRATO 3: MULTIPLEXER ─── -->
+  <h2>Strato 3 — Il multiplexer</h2>
+
+  <h3>Cosa significa "multiplexer"</h3>
+
+  <p>
+    Il termine viene dalle telecomunicazioni: un <em>multiplexer</em> è un
+    dispositivo che prende <strong>più segnali</strong> e li fa passare
+    attraverso <strong>un solo canale</strong>. tmux fa esattamente questo:
+    prende più shell (più PTY interni) e li convoglia in un unico PTY esterno
+    — quello che l'emulatore vede.
+  </p>
+
+  <h3>Come si inserisce tra emulatore e shell</h3>
+
+  <p>
+    Senza tmux la catena è semplice: l'emulatore apre un PTY e ci lancia la
+    shell dentro. Con tmux si aggiunge un livello intermedio:
+  </p>
+
+  <div class="diagram">Senza tmux:
+  Emulatore ←── PTY ──► Shell (zsh)
+
+Con tmux:
+  Emulatore ←── PTY esterno ──► tmux-client ──► tmux-server
+                                                      │
+                                              ┌───────┴───────┐
+                                        PTY interno     PTY interno
+                                              │               │
+                                           zsh (pane 0)   zsh (pane 1)</div>
+
+  <p>
+    Il <strong>tmux-server</strong> è un processo separato che gira in
+    background nel sistema operativo. Lui:
+  </p>
+  <ul>
+    <li>apre i suoi PTY interni e ci lancia le shell dentro — si comporta
+        come un mini-emulatore per le shell</li>
+    <li>legge l'output di tutte le shell e lo combina in un unico flusso
+        verso l'esterno — questo è il "multiplexing"</li>
+    <li>gestisce sessioni, finestre e pannelli interamente in memoria</li>
+  </ul>
+
+  <p>
+    Il <strong>tmux-client</strong> è quello che vedi tu: si collega al server,
+    riceve l'output e lo manda al PTY esterno (l'emulatore). Quando fai
+    "detach", il client si disconnette — ma il server continua a girare,
+    con tutte le shell ancora attive.
+  </p>
+
+  <div class="diagram">Fai detach (o cade la connessione SSH):
+
+  Emulatore ✕── PTY esterno ──✕ tmux-client   ← client sparisce
+                                                      │
+                                              tmux-server continua
+                                                      │
+                                           zsh e npm start continuano
+
+Fai "tmux attach" (dal tuo laptop, o da un altro computer):
+
+  Emulatore ←── PTY esterno ──► tmux-client   ← nuovo client
+                                                      │
+                                              tmux-server (lo stesso)
+                                                      │
+                                           zsh e npm start (ancora lì)</div>
+
+  <div class="callout">
+    <strong>tmux-server è un demone</strong>
+    Il server viene avviato automaticamente al primo <code>tmux</code> e
+    rimane vivo finché esistono sessioni attive. Puoi verificarlo:
+    <pre><code>pgrep -l tmux    # vedi i processi tmux in esecuzione</code></pre>
+    Troverai almeno due righe: il server e il client corrente.
+  </div>
+
+  <div class="callout tip">
+    <strong>Ma tmux non è "dentro" la shell — è lanciato dalla shell</strong>
+    <p>
+      La descrizione "multiplexer tra emulatore e shell" riguarda il
+      <em>flusso dei dati</em>, non la gerarchia dei processi. In realtà:
+    </p>
+    <ol style="margin: 0.5rem 0 0.5rem 1.2rem;">
+      <li>Scrivi <code>tmux</code> → zsh fa <code>fork()</code> + <code>exec()</code> → nasce tmux</li>
+      <li>tmux si sdoppia: il <strong>client</strong> rimane collegato al PTY esterno,
+          il <strong>server</strong> diventa un processo daemon indipendente</li>
+      <li>Il server crea <em>nuove</em> shell come propri figli, dentro PTY interni</li>
+    </ol>
+    <p style="margin-bottom:0">
+      Nel process tree, tmux è figlio di zsh, non al contrario. Le shell
+      <em>dentro</em> tmux sono figlie del server, non della tua zsh originale.
+    </p>
+    <pre><code>emulatore
+  └─ zsh (la tua shell originale — ora aspetta tmux con wait())
+       └─ tmux-client
+            └─ tmux-server (daemon)
+                  ├─ zsh (pane 0)
+                  └─ zsh (pane 1)</code></pre>
+  </div>
+
+  <h3>cmd+N e cmd+T non bastano</h3>
+
+  <p>
+    Su macOS puoi aprire più finestre con <kbd>cmd+N</kbd> e più tab con
+    <kbd>cmd+T</kbd>. Sembra già un multiplexer — più terminali in parallelo.
+    Ma c'è una differenza fondamentale: quelle finestre e tab le gestisce
+    <strong>l'emulatore</strong>, non la shell.
+  </p>
+
+  <table>
+    <thead>
+      <tr>
+        <th></th>
+        <th>cmd+N / cmd+T (emulatore)</th>
+        <th>tmux (shell)</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Chi lo gestisce</td>
+        <td>L'app grafica (Terminal.app, WezTerm…)</td>
+        <td>Un processo dentro la shell</td>
+      </tr>
+      <tr>
+        <td>Sopravvive alla chiusura del terminale</td>
+        <td>No — tutto muore</td>
+        <td>Sì — i processi continuano in background</td>
+      </tr>
+      <tr>
+        <td>Sopravvive a disconnessione SSH</td>
+        <td>No</td>
+        <td>Sì</td>
+      </tr>
+      <tr>
+        <td>Accessibile da un altro computer</td>
+        <td>No</td>
+        <td>Sì — fai SSH e trovi tutto intatto</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p>
+    Il punto non è avere più finestre — è che la <strong>sessione sopravvive</strong>
+    all'emulatore. tmux gira come processo indipendente nel sistema: l'emulatore
+    si connette a lui per mostrarne l'output, ma se l'emulatore si chiude,
+    tmux continua a girare indisturbato.
+  </p>
+
+  <h3>Il caso d'uso concreto</h3>
+
+  <p>
+    Questo in locale conta poco — se chiudi Terminal.app per sbaglio, lo
+    riapri. Ma appena lavori su un server remoto via SSH, diventa essenziale:
+  </p>
+
+  <div class="diagram">Senza tmux — connessione SSH cade, processo muore:
+  laptop → SSH → zsh → npm start   ← cade il WiFi → npm start muore
+
+Con tmux — connessione cade, processo sopravvive:
+  laptop → SSH → tmux → zsh → npm start
+                  ↑
+                  tmux è un processo sul server, non sul laptop
+                  se la connessione SSH cade, tmux continua a girare
+
+  (riconnessione)
+  laptop → SSH → tmux attach   ← npm start è ancora lì, intatto</div>
+
+  <div class="callout tip">
+    <strong>Detach vs chiudere</strong>
+    In tmux non si "chiude" una sessione — ci si <em>stacca</em> (detach).
+    La sessione rimane viva in background. È come mettere in pausa un film
+    sul televisore e uscire di casa: il film non si ferma, il televisore
+    continua a girare — tu hai solo smesso di guardarlo.
+  </div>
+
+  <h3>Finestre e pannelli — la struttura interna</h3>
+
+  <p>
+    tmux ha anche una sua struttura di finestre e pannelli, simile alle tab
+    dell'emulatore ma con una differenza: fanno parte della sessione persistente,
+    quindi sopravvivono anche loro al detach.
+  </p>
+
+  <div class="diagram">Sessione tmux "progetto"
+  ├── Window 0: editor
+  │     ├── Pane 0: vim
+  │     └── Pane 1: terminale
+  └── Window 1: server
+        └── Pane 0: npm start
+
+  → fai detach, chiudi il laptop
+  → riapri, SSH, tmux attach
+  → ritrovi esattamente questa struttura, con tutti i processi in esecuzione</div>
+
+  <!-- ─── QUIZ ─── -->
+  <h2>Metti alla prova</h2>
+
+  <div class="quiz" data-correct="multiplexer"
+       data-explain="Senza tmux i processi vivono nella sessione shell dell'emulatore. Chiudendo il terminale o perdendo SSH, la shell muore e porta con sé tutti i figli. tmux-server è un processo indipendente che sopravvive."
+       data-hint="Quale strato aggiunge sessioni persistenti?">
+    <h3>Quiz 1 — Sessione persistente</h3>
+    <p>Stai lavorando via SSH su un server remoto. Vuoi chiudere il laptop e riprendere domani trovando i tuoi processi ancora in esecuzione. Quale strato rende possibile questo?</p>
+    <ul class="quiz-options">
+      <li><label><input type="radio" name="q3" value="emulator"> L'emulatore (WezTerm con ssh_domains)</label></li>
+      <li><label><input type="radio" name="q3" value="shell"> La shell zsh con nohup</label></li>
+      <li><label><input type="radio" name="q3" value="multiplexer"> Il multiplexer tmux</label></li>
+      <li><label><input type="radio" name="q3" value="ssh"> Il protocollo SSH stesso</label></li>
+    </ul>
+    <button class="quiz-btn">Verifica</button>
+    <div class="quiz-feedback"></div>
+  </div>
+
+  <div class="quiz" data-correct="exec"
+       data-explain="fork() crea una copia della shell (stesso codice, stessa memoria). È exec() che sostituisce il codice del processo figlio con il binario /bin/ls. Senza exec(), il figlio sarebbe un'altra shell identica."
+       data-hint="fork() crea una copia — ma la copia è ancora una shell. Quale syscall la trasforma in ls?">
+    <h3>Quiz 2 — fork() crea una copia della shell. Cosa la trasforma in <code>ls</code>?</h3>
+    <p>Dopo <code>fork()</code> esiste un processo figlio che è ancora una copia di zsh. Quale syscall lo trasforma nel binario <code>/bin/ls</code>?</p>
+    <ul class="quiz-options">
+      <li><label><input type="radio" name="q6" value="fork"> Un secondo fork()</label></li>
+      <li><label><input type="radio" name="q6" value="exec"> exec()</label></li>
+      <li><label><input type="radio" name="q6" value="wait"> wait()</label></li>
+      <li><label><input type="radio" name="q6" value="kill"> kill()</label></li>
+    </ul>
+    <button class="quiz-btn">Verifica</button>
+    <div class="quiz-feedback"></div>
+  </div>
+
+  <div class="quiz" data-correct="posix-no"
+       data-explain="Gli array in stile bash (arr=(1 2 3)) non fanno parte dello standard POSIX. Con #!/bin/sh lo script gira su qualsiasi Unix, ma non può usare estensioni bash/zsh. Su macOS /bin/sh è dash, non bash."
+       data-hint="#!/bin/sh garantisce POSIX puro — niente estensioni bash o zsh.">
+    <h3>Quiz 3 — Script POSIX</h3>
+    <p>Uno script inizia con <code>#!/bin/sh</code>. Al suo interno trovi la riga <code>arr=(uno due tre)</code>. Cosa succede?</p>
+    <ul class="quiz-options">
+      <li><label><input type="radio" name="q8" value="posix-yes"> Funziona — gli array sono POSIX</label></li>
+      <li><label><input type="radio" name="q8" value="posix-no"> Errore o comportamento imprevedibile — gli array non sono POSIX</label></li>
+      <li><label><input type="radio" name="q8" value="posix-zsh"> Funziona solo su macOS perché zsh è compatibile</label></li>
+      <li><label><input type="radio" name="q8" value="posix-bash"> Funziona perché /bin/sh è bash</label></li>
+    </ul>
+    <button class="quiz-btn">Verifica</button>
+    <div class="quiz-feedback"></div>
+  </div>
+
+  <div class="quiz" data-correct="server-only"
+       data-explain="pgrep -l tmux mostra i processi tmux. Trovi il server (che gestisce le sessioni) e il client (che renderizza l'output nel terminale corrente). I pane non sono processi tmux — sono shell avviate dal server dentro PTY interni."
+       data-hint="tmux è fatto di due tipi di processi: server e client. I pane sono shell, non processi tmux.">
+    <h3>Quiz 4 — Quanti processi tmux?</h3>
+    <p>Hai tmux aperto con 3 pane. Esegui <code>pgrep -l tmux</code>. Quante righe ti aspetti di vedere?</p>
+    <ul class="quiz-options">
+      <li><label><input type="radio" name="q9" value="three"> 3 — uno per ogni pane</label></li>
+      <li><label><input type="radio" name="q9" value="four"> 4 — server + 3 pane</label></li>
+      <li><label><input type="radio" name="q9" value="server-only"> 2 — il server e il client corrente</label></li>
+      <li><label><input type="radio" name="q9" value="one"> 1 — tmux è un solo processo</label></li>
+    </ul>
+    <button class="quiz-btn">Verifica</button>
+    <div class="quiz-feedback"></div>
+  </div>
+
+  <!-- ─── ESERCIZI ─── -->
+  <h2>Esercizi pratici</h2>
+
+  <h3>Esercizio 1 — Osserva fork+exec in azione</h3>
+  <p>Apri due finestre. Nella finestra A avvia il monitor. Nella finestra B esegui comandi normalmente e osserva cosa appare in A:</p>
+  <pre><code># Finestra A — mostra ogni exec() nel sistema (macOS 13+, richiede Full Disk Access)
+sudo eslogger exec | python3 -c "
+import sys, json
+for line in sys.stdin:
+    try:
+        e = json.loads(line)
+        print(e['process']['executable']['path'])
+    except: pass
+"
+
+# Finestra B
+ls
+git status
+echo $SHELL</code></pre>
+  <p>Per ogni comando in B vedi apparire in A il path del binario eseguito — stai guardando le chiamate <code>exec()</code> in tempo reale.</p>
+
+  <h3>Esercizio 2 — tmux: sessione persistente</h3>
+  <p>Verifica con le tue mani che la sessione sopravvive alla chiusura dell'emulatore:</p>
+  <pre><code># Crea una sessione tmux e avvia un processo continuo
+tmux new -s prova
+# dentro tmux:
+ping -c 1000 8.8.8.8   # processo che gira per ~17 minuti
+
+# Premi Ctrl-B poi D  ← questo fa il detach (NON chiude la sessione)
+
+# Ora chiudi fisicamente la finestra del terminale con Cmd+W
+# Riapri il terminale
+
+# Verifica che il server tmux sia ancora vivo
+pgrep -l tmux          # vedi il processo server
+
+# Rientra nella sessione
+tmux attach -t prova   # ping è ancora in esecuzione</code></pre>
+
+  <h3>Esercizio 3 — Script POSIX vs bash</h3>
+  <p>Crea due script che fanno la stessa cosa, uno POSIX e uno bash:</p>
+  <pre><code># Script POSIX — funziona con sh, bash, zsh
+cat > /tmp/posix.sh << 'EOF'
+#!/bin/sh
+nome="mondo"
+echo "Ciao $nome"
+EOF
+chmod +x /tmp/posix.sh
+sh /tmp/posix.sh     # funziona
+bash /tmp/posix.sh   # funziona
+zsh /tmp/posix.sh    # funziona
+
+# Script bash — usa estensioni non POSIX
+cat > /tmp/bash-only.sh << 'EOF'
+#!/bin/bash
+arr=(uno due tre)
+echo "Primo elemento: ${arr[0]}"
+EOF
+chmod +x /tmp/bash-only.sh
+bash /tmp/bash-only.sh    # funziona
+sh /tmp/bash-only.sh      # errore o comportamento sbagliato</code></pre>
+
+  <!-- ─── RISORSA PRIMARIA ─── -->
+  <h2>Lettura consigliata</h2>
+  <p>
+    <a href="https://www.linusakesson.net/programming/tty/" target="_blank">
+      <strong>The TTY demystified</strong> — Linus Åkesson
+    </a><br>
+    L'articolo più autorevole e chiaro su come funziona davvero il sistema
+    terminale a basso livello. Leggi le sezioni 1–3 per consolidare la mappa
+    di questa lezione.
+  </p>
+
+  <!-- ─── NAVIGAZIONE ─── -->
+  <div class="nav">
+    <a href="0001b-emulatore.html">← 01b: L'emulatore</a>
+    <a href="0002-zsh-configurazione.html">Lezione 02: zsh →</a>
+  </div>
+
+  <!-- ─── ASK TEACHER ─── -->
+  <div class="ask-teacher">
+    <strong>Hai domande?</strong>
+    Qualcosa non è chiaro? Torna alla chat e chiedi. Sono il tuo insegnante —
+    posso approfondire qualsiasi punto di questa lezione, darti altri esempi,
+    o aiutarti se l'esercizio pratico non funziona come ti aspetti.
+  </div>
+
+</div>
+<script src="../assets/quiz.js"></script>
+<script src="../assets/copy-commands.js"></script>
+<script src="../assets/platform-tabs.js"></script>
+</body>
+</html>

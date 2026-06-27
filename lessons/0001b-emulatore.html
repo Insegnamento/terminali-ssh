@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>01b — L'emulatore di terminale</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="container">
+
+  <p class="lesson-meta">
+    <span>Lezione 01b</span>
+    <span>~20 minuti</span>
+    <span>Livello: fondamenta</span>
+  </p>
+
+  <h1>L'emulatore di terminale</h1>
+  <p>PTY, sequenze di escape ANSI e la storia dell'hardware che non esiste più</p>
+
+  <!-- ─── STRATO 1: EMULATORE ─── -->
+  <h2>Strato 1 — L'emulatore di terminale</h2>
+
+  <p>
+    L'emulatore è la <strong>finestra</strong>. Il suo unico lavoro è:
+  </p>
+  <ul>
+    <li>aprire un <strong>PTY</strong> (un terminale simulato via software)</li>
+    <li>lanciare la tua shell dentro quel PTY</li>
+    <li>interpretare le <strong>sequenze di escape ANSI</strong> per disegnare
+        colori, spostare il cursore, mostrare emoji</li>
+    <li>mandare i tasti che premi alla shell</li>
+  </ul>
+
+  <p>
+    L'emulatore <em>non</em> esegue comandi. Non sa cosa sia <code>ls</code>.
+    Passa solo byte avanti e indietro.
+  </p>
+
+  <h3>Perché si chiama "emulatore"?</h3>
+
+  <p>
+    Perché <strong>imita un hardware fisico che non esiste più</strong>.
+  </p>
+  <p>
+    Negli anni '60–'80 un <em>terminale</em> era un dispositivo reale: una
+    tastiera e uno schermo (o stampante) collegati via cavo a un mainframe
+    lontano. Il terminale non eseguiva programmi — si limitava a inviare tasti
+    e ricevere testo da visualizzare. Esempi celebri: DEC VT100, VT220.
+  </p>
+  <p>
+    Questi dispositivi avevano comportamenti precisi e codificati: come cancellare
+    una riga, spostare il cursore, cambiare colore. Tutto comunicato tramite
+    <strong>sequenze di escape</strong> nel flusso di testo (es. <code>ESC[2J</code>
+    per pulire lo schermo).
+  </p>
+  <p>
+    Oggi quell'hardware non si usa più, ma il software di sistema — shell,
+    editor come <code>vim</code>, programmi come <code>htop</code> — fu scritto
+    aspettandosi di parlare con <em>quel tipo</em> di dispositivo. Quindi le
+    applicazioni moderne come WezTerm o iTerm2 <strong>emulano</strong> il
+    comportamento di quei vecchi terminali fisici: interpretano le stesse
+    sequenze di escape, si comportano come se fossero un VT100.
+  </p>
+
+  <table>
+    <thead>
+      <tr><th>Era</th><th>Cosa era il "terminale"</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Anni '70–'80</td>
+        <td>Hardware fisico (DEC VT100, VT220, …)</td>
+      </tr>
+      <tr>
+        <td>Oggi</td>
+        <td>Software che ne imita il comportamento</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="callout tip">
+    <strong>Il nome è onestà storica</strong>
+    Il suffisso <em>emulatore</em> è lì per dichiarare che non sei davanti a
+    un terminale vero: stai usando software che ne riproduce il funzionamento,
+    comprese le stesse escape sequences ANSI che usava il VT100 nel 1978.
+  </div>
+
+  <h3>Cos'è un PTY (pseudo-terminal)?</h3>
+
+  <p>
+    Un <strong>PTY</strong> (pseudo-terminal, o pseudo-tty) è una coppia di
+    canali virtuali che il kernel espone per simulare il vecchio collegamento
+    fisico tra un terminale hardware e un mainframe. È il meccanismo che tiene
+    insieme emulatore e shell.
+  </p>
+
+  <p>La coppia è composta da due lati:</p>
+
+  <ul>
+    <li>
+      <strong>Master</strong> — controllato dall'emulatore. L'emulatore vi scrive
+      i tasti premuti e vi legge l'output da disegnare sullo schermo.
+    </li>
+    <li>
+      <strong>Slave</strong> — visto dalla shell e da tutti i processi figli.
+      Per loro appare identico a un terminale hardware reale: non sanno che
+      dall'altra parte c'è software, non silicio.
+    </li>
+  </ul>
+
+  <svg class="diagram-svg" viewBox="0 0 600 200" xmlns="http://www.w3.org/2000/svg" aria-label="Schema PTY: emulatore, kernel, shell">
+    <defs>
+      <marker id="a-pty" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto" markerUnits="userSpaceOnUse">
+        <path d="M0,1 L9,5 L0,9 Z" fill="#2563eb"/>
+      </marker>
+      <marker id="a-pty-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto" markerUnits="userSpaceOnUse">
+        <path d="M0,1 L9,5 L0,9 Z" fill="#999"/>
+      </marker>
+    </defs>
+    <!-- Emulatore -->
+    <rect x="10" y="15" width="145" height="170" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+    <text x="82" y="38" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="10" font-weight="700" fill="#2563eb" letter-spacing=".07em">EMULATORE</text>
+    <text x="82" y="54" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="10" fill="#666">WezTerm · iTerm2</text>
+    <line x1="15" y1="62" x2="149" y2="62" stroke="#bfd0f0" stroke-width="1"/>
+    <text x="82" y="82" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="11" fill="#1a1a1a">controlla</text>
+    <text x="82" y="100" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="13" font-weight="700" fill="#2563eb">MASTER</text>
+    <text x="82" y="116" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="9" fill="#888">/dev/ptmx</text>
+    <text x="82" y="150" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="10" fill="#555">↑ legge output</text>
+    <text x="82" y="166" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="10" fill="#555">↓ invia tasti</text>
+    <!-- Gap sinistra: frecce tasti / output -->
+    <text x="172" y="70" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="8.5" fill="#666">tasti</text>
+    <line x1="157" y1="78" x2="187" y2="78" stroke="#2563eb" stroke-width="1.5" marker-end="url(#a-pty)"/>
+    <text x="172" y="128" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="8.5" fill="#666">output</text>
+    <line x1="187" y1="122" x2="157" y2="122" stroke="#2563eb" stroke-width="1.5" marker-end="url(#a-pty)"/>
+    <!-- PTY kernel -->
+    <rect x="190" y="15" width="220" height="170" rx="4" fill="#f0ede8" stroke="#e0dcd4" stroke-width="1.5"/>
+    <text x="300" y="38" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="10" font-weight="700" fill="#888" letter-spacing=".07em">PTY  (kernel)</text>
+    <line x1="195" y1="45" x2="405" y2="45" stroke="#e0dcd4" stroke-width="1"/>
+    <line x1="300" y1="51" x2="300" y2="179" stroke="#ccc6be" stroke-width="1" stroke-dasharray="3 3"/>
+    <text x="245" y="70" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="11" font-weight="600" fill="#1a1a1a">master</text>
+    <text x="245" y="84" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="9" fill="#888">/dev/ptmx</text>
+    <text x="355" y="70" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="11" font-weight="600" fill="#1a1a1a">slave</text>
+    <text x="355" y="84" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="9" fill="#888">/dev/pts/0</text>
+    <line x1="212" y1="105" x2="288" y2="105" stroke="#999" stroke-width="1.3" marker-end="url(#a-pty-g)"/>
+    <line x1="388" y1="116" x2="312" y2="116" stroke="#999" stroke-width="1.3" marker-end="url(#a-pty-g)"/>
+    <text x="300" y="140" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="9" fill="#aaa">byte in entrambe le direzioni</text>
+    <text x="245" y="160" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="9.5" fill="#666">legge output</text>
+    <text x="245" y="174" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="9.5" fill="#666">invia tasti</text>
+    <text x="355" y="160" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="9.5" fill="#666">riceve tasti</text>
+    <text x="355" y="174" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="9.5" fill="#666">invia output</text>
+    <!-- Gap destra -->
+    <text x="427" y="70" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="8.5" fill="#666">tasti</text>
+    <line x1="412" y1="78" x2="442" y2="78" stroke="#2563eb" stroke-width="1.5" marker-end="url(#a-pty)"/>
+    <text x="427" y="128" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="8.5" fill="#666">output</text>
+    <line x1="442" y1="122" x2="412" y2="122" stroke="#2563eb" stroke-width="1.5" marker-end="url(#a-pty)"/>
+    <!-- Shell -->
+    <rect x="445" y="15" width="145" height="170" rx="6" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.5"/>
+    <text x="518" y="38" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="10" font-weight="700" fill="#16a34a" letter-spacing=".07em">SHELL</text>
+    <text x="518" y="54" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="10" fill="#666">zsh · bash</text>
+    <line x1="450" y1="62" x2="584" y2="62" stroke="#a8dbb5" stroke-width="1"/>
+    <text x="518" y="82" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="11" fill="#1a1a1a">vede il</text>
+    <text x="518" y="100" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="13" font-weight="700" fill="#16a34a">SLAVE</text>
+    <text x="518" y="116" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="11" fill="#1a1a1a">come hardware</text>
+    <text x="518" y="150" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="10" fill="#555">↑ invia output</text>
+    <text x="518" y="166" text-anchor="middle" font-family="'SF Mono','Fira Code',monospace" font-size="10" fill="#555">↓ riceve tasti</text>
+  </svg>
+
+  <h4>Perché serve questo inganno?</h4>
+
+  <p>
+    Programmi interattivi come <code>vim</code>, <code>htop</code> o
+    <code>ssh</code> non sono semplici filtri di testo — hanno bisogno di
+    sapere <em>dove si trovano</em> sullo schermo, di ricevere segnali speciali,
+    di conoscere la dimensione della finestra. Tutto questo viene dal PTY:
+  </p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Funzionalità</th>
+        <th>Come arriva tramite PTY</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Dimensione dello schermo</td>
+        <td>Il kernel propaga <code>SIGWINCH</code> quando l'emulatore ridimensiona la finestra; la shell e vim reagiscono ridisegnandosi</td>
+      </tr>
+      <tr>
+        <td>CTRL-C interrompe il processo</td>
+        <td>Il PTY converte il byte <code>0x03</code> in <code>SIGINT</code> al processo in foreground</td>
+      </tr>
+      <tr>
+        <td>CTRL-Z sospende il processo</td>
+        <td>Il PTY converte in <code>SIGTSTP</code></td>
+      </tr>
+      <tr>
+        <td>Colori e posizione del cursore</td>
+        <td>Il programma scrive sequenze ANSI sul slave; l'emulatore le legge dal master e le traduce in pixel</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="callout">
+    <strong>Senza PTY, niente interattività</strong>
+    Se esegui un programma senza PTY (es. <code>ssh host comando</code> non
+    interattivo, o una pipeline come <code>cat file | grep foo</code>),
+    i programmi lo rilevano e cambiano comportamento: <code>grep</code>
+    disabilita i colori, <code>python</code> non mostra il prompt interattivo,
+    <code>vim</code> rifiuta di avviarsi.
+  </div>
+
+  <h4>Vederlo dal vivo</h4>
+
+  <div class="platform-tabs">
+    <div class="platform-tab-bar">
+      <button class="platform-tab-btn" data-platform="macos">macOS</button>
+      <button class="platform-tab-btn" data-platform="linux">Linux</button>
+    </div>
+    <div class="platform-tab-panel" data-platform="macos">
+      <pre><code># Su macOS i PTY si chiamano /dev/ttysN (non /dev/pts/)
+ls /dev/tty*          # elenca tutti i PTY aperti, es. /dev/ttys000 /dev/ttys001
+
+# Scopri in quale PTY sei
+tty                   # es. /dev/ttys001
+
+# Da un secondo terminale, scrivi nel PTY del primo
+echo "ciao" > /dev/ttys000   # il testo appare nell'altra finestra</code></pre>
+    </div>
+    <div class="platform-tab-panel" data-platform="linux">
+      <pre><code># Su Linux i PTY sono in /dev/pts/
+ls /dev/pts/          # elenca tutti i PTY aperti, es. 0  1  2
+
+# Scopri in quale PTY sei
+tty                   # es. /dev/pts/2
+
+# Da un secondo terminale, scrivi nel PTY del primo
+echo "ciao" > /dev/pts/0    # il testo appare nell'altra finestra</code></pre>
+    </div>
+  </div>
+
+  <div class="callout tip">
+    <strong>PTY e SSH</strong>
+    Quando esegui <code>ssh utente@server</code>, il client SSH chiede al
+    server di aprire un PTY remoto. È per questo che anche sul server remoto
+    puoi usare <code>vim</code> o <code>htop</code> come se fossi in locale:
+    il PTY remoto fa lo stesso inganno, e i byte viaggiano cifrati attraverso
+    la rete fino all'emulatore sul tuo laptop.
+    <cite>→ argomento approfondito nella lezione su SSH</cite>
+  </div>
+
+  <h3>Le sequenze di escape ANSI</h3>
+
+  <p>
+    Quando un programma vuole mostrare testo colorato, spostare il cursore o
+    cancellare lo schermo, non può farlo direttamente — sta solo scrivendo byte
+    su un canale di testo. Lo fa inserendo nel flusso normale delle
+    <strong>sequenze di escape</strong>: istruzioni nascoste dentro il testo,
+    che l'emulatore riconosce e interpreta invece di stampare.
+  </p>
+
+  <h4>La struttura di una sequenza</h4>
+
+  <p>
+    Tutte le sequenze ANSI iniziano con il carattere <strong>ESC</strong>
+    (byte <code>0x1B</code>, quello che premi sulla tastiera). L'emulatore vede
+    <code>0x1B</code> e capisce: <em>quello che segue non è testo da stampare,
+    è un'istruzione per me</em>.
+  </p>
+
+  <p>
+    La forma più comune è <code>ESC[</code> seguita da parametri e da una
+    lettera finale che indica l'azione — si chiama <strong>CSI sequence</strong>
+    (Control Sequence Introducer):
+  </p>
+
+  <div class="diagram">ESC  [  parametri  lettera
+0x1B [     31;1       m        → testo rosso e grassetto
+0x1B [      2         J        → cancella tutto lo schermo
+0x1B [      5         A        → sposta cursore 5 righe su
+0x1B [      0         m        → reset (torna al colore normale)</div>
+
+  <h4>Esempi concreti</h4>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Sequenza</th>
+        <th>Cosa fa</th>
+        <th>Chi la usa</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>ESC[31m</code></td>
+        <td>Testo rosso</td>
+        <td><code>git status</code>, <code>grep --color</code></td>
+      </tr>
+      <tr>
+        <td><code>ESC[32m</code></td>
+        <td>Testo verde</td>
+        <td><code>git status</code>, prompt zsh</td>
+      </tr>
+      <tr>
+        <td><code>ESC[1m</code></td>
+        <td>Grassetto</td>
+        <td>prompt, titoli in <code>man</code></td>
+      </tr>
+      <tr>
+        <td><code>ESC[0m</code></td>
+        <td>Reset colori e stili</td>
+        <td>Ogni programma che colora il testo</td>
+      </tr>
+      <tr>
+        <td><code>ESC[2J</code></td>
+        <td>Cancella lo schermo</td>
+        <td><code>clear</code>, <code>vim</code> all'avvio</td>
+      </tr>
+      <tr>
+        <td><code>ESC[H</code></td>
+        <td>Porta il cursore in cima (riga 1, colonna 1)</td>
+        <td><code>vim</code>, <code>htop</code></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h4>Il flusso completo</h4>
+
+  <div class="diagram">git status
+  └─► scrive sul lato SLAVE del PTY:
+      "  \ESC[31mmodified: foo.py\ESC[0m\n"
+           ↑                    ↑
+      inizio rosso           reset
+
+PTY master → EMULATORE legge questi byte
+  └─► vede 0x1B → entra in "modalità sequenza"
+  └─► legge "31m" → imposta colore rosso
+  └─► disegna i pixel di "modified: foo.py" in rosso
+  └─► legge "0m" → torna al colore normale</div>
+
+  <div class="callout">
+    <strong>Il testo "grezzo" esiste sempre</strong>
+    Le sequenze di escape sono byte reali nel flusso. Se redirigi l'output
+    di un comando colorato su un file (<code>git status &gt; out.txt</code>),
+    vedrai i caratteri ESC scritti letteralmente. Puoi provarci con:
+    <pre><code>git status | cat -v    # mostra ^[ al posto di ESC</code></pre>
+    <code>^[</code> è la notazione caret per il byte <code>0x1B</code>.
+    Lo stesso vale quando il programma rileva di non essere su un PTY:
+    <code>git status &gt; file.txt</code> disabilita i colori in automatico.
+  </div>
+
+  <h4>Vederle dal vivo</h4>
+
+  <div class="platform-tabs">
+    <div class="platform-tab-bar">
+      <button class="platform-tab-btn" data-platform="macos">macOS</button>
+      <button class="platform-tab-btn" data-platform="linux">Linux</button>
+      <button class="platform-tab-btn" data-platform="windows">Windows</button>
+    </div>
+    <div class="platform-tab-panel" data-platform="macos">
+      <pre><code># Stampa testo rosso grassetto, poi resetta
+printf '\033[31;1mCiao!\033[0m\n'
+
+# Sposta il cursore alla posizione riga 5, colonna 10, poi scrivi
+printf '\033[5;10Hqui sono'
+
+# Cancella lo schermo e porta il cursore in cima (come fa "clear")
+printf '\033[2J\033[H'
+
+# Vedi le sequenze "grezze" di git status
+git status | cat -v</code></pre>
+    </div>
+    <div class="platform-tab-panel" data-platform="linux">
+      <pre><code># Identico a macOS — printf e cat -v funzionano uguale
+
+# Stampa testo rosso grassetto, poi resetta
+printf '\033[31;1mCiao!\033[0m\n'
+
+# Cancella lo schermo e porta il cursore in cima
+printf '\033[2J\033[H'
+
+# Vedi le sequenze "grezze" di git status
+git status | cat -v</code></pre>
+    </div>
+    <div class="platform-tab-panel" data-platform="windows">
+      <pre><code># Windows Terminal (Win 10+) supporta le sequenze ANSI.
+# In PowerShell il modo nativo è Write-Host:
+Write-Host "Ciao!" -ForegroundColor Red
+
+# Per inviare sequenze raw, usa $([char]27) come ESC:
+$ESC = [char]27
+Write-Host "${ESC}[31;1mCiao!${ESC}[0m"
+
+# In Git Bash / WSL il comportamento è identico a Linux:
+printf '\033[31;1mCiao!\033[0m\n'
+
+# cat -v non è disponibile in cmd.exe / PowerShell nativi;
+# usa Git Bash o WSL per vedere le sequenze grezze.</code></pre>
+    </div>
+  </div>
+
+  <div class="callout tip">
+    <strong>ANSI vs VT100 vs xterm-256color</strong>
+    "ANSI", "VT100" e "xterm-256color" sono nomi diversi per standard
+    sovrapposti. VT100 definì le sequenze base negli anni '70; ANSI le
+    standardizzò; xterm-256color le estese con 256 colori e True Color.
+    L'emulatore dichiara quale standard supporta tramite la variabile
+    <code>$TERM</code> (es. <code>TERM=xterm-256color</code>), e i programmi
+    la leggono per sapere quali sequenze possono usare.
+    <pre><code>echo $TERM          # vedi quale emulatore stai usando
+tput colors         # quanti colori supporta</code></pre>
+  </div>
+
+  <h3>Confronto tra emulatori</h3>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Emulatore</th>
+        <th>Rendering</th>
+        <th>Configurazione</th>
+        <th>Caratteristica principale</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Terminal.app</strong></td>
+        <td>CPU</td>
+        <td>GUI / .terminal</td>
+        <td>Incluso in macOS, zero setup</td>
+      </tr>
+      <tr>
+        <td><strong>WezTerm</strong></td>
+        <td>GPU (WebGPU)</td>
+        <td>Lua (wezterm.lua)</td>
+        <td>Molto configurabile, multiplexer integrato, SSH nativo</td>
+      </tr>
+      <tr>
+        <td><strong>Warp</strong></td>
+        <td>GPU (Metal)</td>
+        <td>YAML / GUI</td>
+        <td>AI integrata, blocchi di output, login richiesto</td>
+      </tr>
+      <tr>
+        <td><strong>iTerm2</strong></td>
+        <td>CPU/Metal</td>
+        <td>GUI / JSON</td>
+        <td>Ecosistema macOS maturo, shell integration</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="callout">
+    <strong>Nota chiave</strong>
+    Warp è diverso dagli altri: tratta l'output come <em>blocchi</em> strutturati,
+    non come testo grezzo. Comodo per i principianti, ma ti lega alla sua UI.
+    WezTerm è lo strumento più vicino al metal e il più flessibile.
+    <cite>→ <a href="https://wezfurlong.org/wezterm/" target="_blank">WezTerm docs</a></cite>
+  </div>
+
+  <!-- ─── QUIZ ─── -->
+  <h2>Metti alla prova</h2>
+
+  <div class="quiz" data-correct="slave"
+       data-explain="L'emulatore controlla il lato master: vi scrive i tasti premuti e vi legge l'output da disegnare. La shell vede il lato slave, che le appare identico a un terminale hardware reale."
+       data-hint="Rileggi il diagramma PTY: chi controlla quale lato?">
+    <h3>Quiz 1 — PTY: quale lato vede la shell?</h3>
+    <p>Un PTY è composto da un lato master e un lato slave. Quale lato vede la shell (zsh)?</p>
+    <ul class="quiz-options">
+      <li><label><input type="radio" name="q4" value="master"> Il lato master</label></li>
+      <li><label><input type="radio" name="q4" value="slave"> Il lato slave</label></li>
+      <li><label><input type="radio" name="q4" value="both"> Entrambi i lati</label></li>
+      <li><label><input type="radio" name="q4" value="neither"> Nessuno dei due — la shell bypassa il PTY</label></li>
+    </ul>
+    <button class="quiz-btn">Verifica</button>
+    <div class="quiz-feedback"></div>
+  </div>
+
+  <div class="quiz" data-correct="no-color"
+       data-explain="git rileva se il suo stdout è collegato a un PTY. In una pipeline (git status | grep …) lo stdout di git è una pipe, non un PTY, quindi git disabilita i colori in automatico. I byte ESC non vengono scritti."
+       data-hint="Cosa succede alle sequenze ANSI quando l'output non va a un PTY?">
+    <h3>Quiz 2 — Colori in pipeline</h3>
+    <p>Esegui <code>git status | grep modified</code>. Il testo trovato da grep sarà colorato?</p>
+    <ul class="quiz-options">
+      <li><label><input type="radio" name="q5" value="yes-color"> Sì — git manda sempre i colori</label></li>
+      <li><label><input type="radio" name="q5" value="no-color"> No — git rileva che non c'è PTY e disabilita i colori</label></li>
+      <li><label><input type="radio" name="q5" value="grep-removes"> No — grep rimuove le sequenze ANSI</label></li>
+      <li><label><input type="radio" name="q5" value="shell-removes"> No — la shell filtra le sequenze nelle pipeline</label></li>
+    </ul>
+    <button class="quiz-btn">Verifica</button>
+    <div class="quiz-feedback"></div>
+  </div>
+
+  <div class="quiz" data-correct="sigint"
+       data-explain="Il PTY intercetta il byte 0x03 (CTRL-C) e lo converte in SIGINT, che il kernel manda al processo in foreground. Non è l'emulatore né la shell a farlo — è il layer PTY nel kernel."
+       data-hint="Guarda la tabella dei segnali nella sezione PTY.">
+    <h3>Quiz 3 — CTRL-C: chi manda il segnale?</h3>
+    <p>Premi CTRL-C mentre <code>ping google.com</code> è in esecuzione. Quale componente converte la pressione del tasto nel segnale che interrompe il processo?</p>
+    <ul class="quiz-options">
+      <li><label><input type="radio" name="q7" value="emulator"> L'emulatore — intercetta il tasto e manda SIGINT</label></li>
+      <li><label><input type="radio" name="q7" value="shell"> La shell — riconosce CTRL-C e interrompe il figlio</label></li>
+      <li><label><input type="radio" name="q7" value="sigint"> Il PTY — converte il byte 0x03 in SIGINT al processo in foreground</label></li>
+      <li><label><input type="radio" name="q7" value="ping"> ping — gestisce il segnale dalla tastiera direttamente</label></li>
+    </ul>
+    <button class="quiz-btn">Verifica</button>
+    <div class="quiz-feedback"></div>
+  </div>
+
+  <div class="quiz" data-correct="other-window"
+       data-explain="Su macOS ogni finestra del terminale ha il suo PTY (es. /dev/ttys001). Scrivere su /dev/ttys000 manda byte direttamente al lato slave di quell'altro PTY — il testo appare nella finestra corrispondente."
+       data-hint="Ogni finestra del terminale ha il suo PTY. Scrivere sul PTY di un'altra finestra è come mandare testo in quella finestra.">
+    <h3>Quiz 4 — Scrivere su un PTY altrui</h3>
+    <p>Dal terminale A (che è <code>/dev/ttys001</code>) esegui <code>echo "ciao" &gt; /dev/ttys000</code>. Dove appare la stringa "ciao"?</p>
+    <ul class="quiz-options">
+      <li><label><input type="radio" name="q10" value="current"> Nel terminale A — stai scrivendo su te stesso</label></li>
+      <li><label><input type="radio" name="q10" value="other-window"> Nel terminale che usa /dev/ttys000 — un'altra finestra</label></li>
+      <li><label><input type="radio" name="q10" value="file"> Crea un file chiamato ttys000</label></li>
+      <li><label><input type="radio" name="q10" value="error"> Errore — non puoi scrivere su PTY altrui</label></li>
+    </ul>
+    <button class="quiz-btn">Verifica</button>
+    <div class="quiz-feedback"></div>
+  </div>
+
+  <!-- ─── ESERCIZI ─── -->
+  <h2>Esercizi pratici</h2>
+
+  <h3>Esercizio 1 — Parla con un altro PTY</h3>
+  <p>Apri due finestre del terminale. Nella finestra A:</p>
+  <pre><code>tty    # es. /dev/ttys001 — annotati questo valore</code></pre>
+  <p>Nella finestra B, sostituisci <code>ttys001</code> con il valore che hai annotato:</p>
+  <pre><code>echo "messaggio dalla finestra B" > /dev/ttys001</code></pre>
+  <p>Il testo deve apparire nella finestra A. Questo è esattamente quello che fa SSH quando invia output remoto al tuo terminale locale.</p>
+
+  <h3>Esercizio 2 — Vedi le sequenze ANSI grezze</h3>
+  <p>Entra in una repo git con file modificati, poi:</p>
+  <pre><code># Vedi le sequenze di escape grezze nell'output di git
+git status | cat -v
+
+# Cerca i byte ESC (^[) — ogni ^[ è l'inizio di una sequenza
+# es. ^[[31m = rosso, ^[[0m = reset
+
+# Confronta: senza PTY git disabilita i colori
+git status > /tmp/gs.txt && cat -v /tmp/gs.txt
+# Non ci sono ^[ — git ha rilevato che non c'è PTY</code></pre>
+
+  <h3>Esercizio 3 — Scrivi sequenze ANSI a mano</h3>
+  <p>Senza usare nessun tool esterno, fai apparire testo colorato:</p>
+  <pre><code># Testo rosso grassetto
+printf '\033[31;1mErrore critico\033[0m\n'
+
+# Testo verde
+printf '\033[32mOK\033[0m\n'
+
+# Sfondo giallo, testo nero
+printf '\033[43;30m ATTENZIONE \033[0m\n'
+
+# Muovi il cursore e scrivi in una posizione specifica
+printf '\033[10;5Hqui sono io'
+# (riporta il cursore in basso dopo)
+printf '\033[999;1H\n'</code></pre>
+
+  <!-- ─── NAVIGAZIONE ─── -->
+  <div class="nav">
+    <a href="0001a-la-mappa.html">← 01a: La mappa</a>
+    <a href="0001c-shell-e-multiplexer.html">01c: Shell e Multiplexer →</a>
+  </div>
+
+  <!-- ─── ASK TEACHER ─── -->
+  <div class="ask-teacher">
+    <strong>Hai domande?</strong>
+    Qualcosa non è chiaro? Torna alla chat e chiedi. Sono il tuo insegnante —
+    posso approfondire qualsiasi punto di questa lezione, darti altri esempi,
+    o aiutarti se l'esercizio pratico non funziona come ti aspetti.
+  </div>
+
+</div>
+<script src="../assets/quiz.js"></script>
+<script src="../assets/copy-commands.js"></script>
+<script src="../assets/platform-tabs.js"></script>
+</body>
+</html>
