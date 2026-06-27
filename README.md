@@ -18,3 +18,5 @@ risorse/      → cheatsheet, riferimenti, link utili
 | 02 | SSH — handshake, autenticazione, chiavi | ⬜ |
 | 03 | SSH avanzato — tunneling, ProxyJump, ControlMaster | ⬜ |
 | 04 | Multiplexer — tmux, WezTerm, Zellij | ⬜ |
+| 05 | git worktrees — cosa sono, quando usarli, workflow | ⬜ |
+| 06 | Treehouse + First-Mate — automazione del workflow | ⬜ |
