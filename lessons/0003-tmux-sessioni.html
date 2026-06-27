@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>03 — tmux: Sessioni persistenti</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="container">
+
+  <p class="lesson-meta">
+    <span>Lezione 03</span>
+    <span>~20 minuti</span>
+    <span>Livello: fondamenta</span>
+  </p>
+
+  <h1>tmux: Sessioni persistenti</h1>
+  <p>Perché il terminale che chiudi può essere ancora vivo — e come usarlo ogni giorno con Claude Code</p>
+
+  <div class="callout">
+    <strong>Connessione a 02b</strong>
+    <p>Nelle lezioni 02a e 02b hai configurato zsh e il suo prompt. Ora aggiungi uno strato sopra:
+    tmux, il multiplexer che tiene vivi i tuoi processi anche quando chiudi la finestra del terminale.</p>
+  </div>
+
+  <!-- ─── IL PROBLEMA ─── -->
+  <h2>Il problema che tmux risolve</h2>
+
+  <p>
+    Ogni volta che apri WezTerm, zsh parte in una sessione nuova.
+    Ogni volta che chiudi quella finestra, la sessione muore — e con lei tutti i processi in esecuzione.
+  </p>
+
+  <p>
+    Con Claude Code questo è fastidioso: stai lavorando su un progetto, Claude Code gira in background,
+    ti distrai, chiudi per sbaglio la finestra. Tutto perso. Devi riaprire, rinavigare, rilanciate.
+  </p>
+
+  <p>
+    tmux risolve questo separando due cose che normalmente sono incollate:
+    la <strong>sessione</strong> (i tuoi processi) dalla <strong>finestra del terminale</strong> (l'interfaccia grafica).
+    La sessione vive nel daemon di tmux. Puoi chiudere WezTerm, riaprirlo, e riattaccarti alla sessione — esattamente dove l'avevi lasciata.
+  </p>
+
+  <!-- ─── MODELLO MENTALE ─── -->
+  <h2>Il modello mentale: 4 livelli</h2>
+
+  <svg class="diagram-svg" viewBox="0 0 620 320" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="a-main" viewBox="0 0 10 10" refX="9" refY="5"
+              markerWidth="9" markerHeight="9" orient="auto" markerUnits="userSpaceOnUse">
+        <path d="M0,1 L9,5 L0,9 Z" fill="#d97706"/>
+      </marker>
+    </defs>
+
+    <!-- tmux server -->
+    <rect x="10" y="10" width="600" height="295" rx="8"
+          fill="#fff7ed" stroke="#d97706" stroke-width="2"/>
+    <text x="26" y="36" font-size="13" font-weight="bold" fill="#92400e">tmux server</text>
+    <text x="26" y="52" font-size="11" fill="#b45309">daemon in background — vive finché il sistema è acceso</text>
+
+    <!-- sessione -->
+    <rect x="30" y="65" width="560" height="225" rx="6"
+          fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5"/>
+    <text x="46" y="88" font-size="12" font-weight="bold" fill="#92400e">Sessione: "lavoro"</text>
+    <text x="46" y="104" font-size="11" fill="#b45309">gruppo di finestre con un nome — puoi averne più d'una</text>
+
+    <!-- finestra 1 -->
+    <rect x="50" y="115" width="250" height="155" rx="5"
+          fill="#fef3c7" stroke="#fbbf24" stroke-width="1.2"/>
+    <text x="66" y="135" font-size="11" font-weight="bold" fill="#92400e">Finestra 1: claude-code</text>
+
+    <!-- pannelli finestra 1 -->
+    <rect x="60" y="145" width="110" height="110" rx="3"
+          fill="#ffffff" stroke="#d97706" stroke-width="1"/>
+    <text x="115" y="168" text-anchor="middle" font-size="10" fill="#374151">Pannello A</text>
+    <text x="115" y="184" text-anchor="middle" font-size="9" fill="#6b7280">claude code</text>
+
+    <rect x="178" y="145" width="110" height="110" rx="3"
+          fill="#ffffff" stroke="#d97706" stroke-width="1"/>
+    <text x="233" y="168" text-anchor="middle" font-size="10" fill="#374151">Pannello B</text>
+    <text x="233" y="184" text-anchor="middle" font-size="9" fill="#6b7280">git / ls</text>
+
+    <!-- finestra 2 -->
+    <rect x="320" y="115" width="250" height="155" rx="5"
+          fill="#fef3c7" stroke="#fbbf24" stroke-width="1.2"/>
+    <text x="336" y="135" font-size="11" font-weight="bold" fill="#92400e">Finestra 2: note</text>
+
+    <rect x="330" y="145" width="228" height="110" rx="3"
+          fill="#ffffff" stroke="#d97706" stroke-width="1"/>
+    <text x="444" y="168" text-anchor="middle" font-size="10" fill="#374151">Pannello unico</text>
+    <text x="444" y="184" text-anchor="middle" font-size="9" fill="#6b7280">vim note.md</text>
+  </svg>
+
+  <ul>
+    <li><strong>Server tmux</strong> — un daemon che parte alla prima invocazione e rimane attivo in background</li>
+    <li><strong>Sessione</strong> — un gruppo di finestre con un nome (es. "lavoro", "progetto-x"). Puoi averne più di una.</li>
+    <li><strong>Finestra</strong> — equivale a una tab. Dentro una sessione puoi avere più finestre.</li>
+    <li><strong>Pannello</strong> — divisione verticale o orizzontale dentro una finestra. Ogni pannello è un PTY indipendente.</li>
+  </ul>
+
+  <p>
+    La distinzione chiave: la <strong>sessione</strong> vive nel server tmux, non nel terminale grafico.
+    Chiudere WezTerm è come staccare un monitor — i processi nella sessione continuano a girare.
+  </p>
+
+  <!-- ─── I COMANDI BASE ─── -->
+  <h2>I cinque comandi per partire</h2>
+
+  <p>tmux usa un <strong>prefix</strong>: una combinazione di tasti che avvisa tmux che il prossimo tasto è per lui, non per la shell. Il default è <kbd>Ctrl</kbd>+<kbd>b</kbd>.</p>
+
+  <table>
+    <thead>
+      <tr><th>Azione</th><th>Comando / shortcut</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Crea una nuova sessione con nome</td>
+        <td><code>tmux new -s lavoro</code></td>
+      </tr>
+      <tr>
+        <td><strong>Detach</strong> — stacca senza uccidere</td>
+        <td><kbd>Ctrl</kbd>+<kbd>b</kbd>, poi <kbd>d</kbd></td>
+      </tr>
+      <tr>
+        <td>Lista le sessioni attive</td>
+        <td><code>tmux ls</code></td>
+      </tr>
+      <tr>
+        <td><strong>Attach</strong> — riattacca a una sessione</td>
+        <td><code>tmux attach -t lavoro</code></td>
+      </tr>
+      <tr>
+        <td>Crea una nuova finestra dentro la sessione</td>
+        <td><kbd>Ctrl</kbd>+<kbd>b</kbd>, poi <kbd>c</kbd></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>Prova adesso — 3 minuti</h3>
+
+  <pre><code># 1. Crea una sessione di nome "prova"
+tmux new -s prova
+
+# 2. Dentro la sessione, lancia qualcosa di lento
+ping google.com
+
+# 3. Detach (il ping continua a girare!)
+# Premi Ctrl+b, poi d
+
+# 4. Sei fuori. Verifica che la sessione esiste ancora
+tmux ls
+
+# 5. Riattacca — il ping è ancora lì
+tmux attach -t prova
+
+# 6. Ferma il ping e chiudi la sessione
+# Ctrl+C per fermare il ping, poi "exit" per chiudere la sessione</code></pre>
+
+  <div class="callout tip">
+    <strong>Detach ≠ uccidere</strong>
+    <p>
+      <kbd>Ctrl</kbd>+<kbd>b</kbd> <kbd>d</kbd> (detach) è diverso da chiudere il terminale senza tmux.
+      Il processo continua. <code>exit</code> dentro la sessione la chiude davvero.
+    </p>
+  </div>
+
+  <!-- ─── WORKFLOW CON CLAUDE CODE ─── -->
+  <h2>Workflow con Claude Code</h2>
+
+  <p>
+    Il pattern che userai ogni giorno: una sessione tmux per progetto, con due pannelli —
+    Claude Code in uno, la shell libera nell'altro.
+  </p>
+
+  <pre><code># Mattina: crei la sessione del progetto
+tmux new -s mio-progetto
+
+# Lanci Claude Code in un pannello
+claude
+
+# Apri un secondo pannello (split orizzontale)
+# Ctrl+b, poi "  (doppi apici) → split verticale
+# Ctrl+b, poi %   → split orizzontale
+
+# Nel secondo pannello: git, ls, test, ecc.
+git status
+
+# Fine giornata: detach
+# Ctrl+b, d
+
+# Giorno dopo: riprendi esattamente dove eri
+tmux attach -t mio-progetto</code></pre>
+
+  <div class="callout">
+    <strong>Verso i worktrees</strong>
+    <p>
+      Più avanti, quando arriveremo a <strong>git worktrees</strong>, vedrai come avere una sessione
+      tmux per worktree — ogni branch vive in una directory separata, in una finestra separata,
+      con Claude Code che gira in parallelo. Treehouse e First-Mate automatizzano proprio questo.
+      Le fondamenta che stai costruendo ora — sessioni, finestre, pannelli — sono esattamente quello che serve.
+    </p>
+  </div>
+
+  <!-- ─── QUIZ ─── -->
+  <h2>Quiz di verifica</h2>
+
+  <div class="quiz"
+       data-correct="c"
+       data-explain="Ctrl+b d fa il detach: stacca la sessione dal terminale ma la lascia viva nel server tmux. I processi continuano a girare."
+       data-hint="Detach = staccare senza uccidere. Quale shortcut fa questo?">
+    <h3>1. Hai Claude Code in esecuzione in una sessione tmux. Vuoi chiudere la finestra di WezTerm senza fermare Claude Code. Cosa fai?</h3>
+    <ul class="quiz-options">
+      <li><label><input type="radio" name="q1" value="a"> Premi <kbd>Ctrl</kbd>+<kbd>c</kbd> e poi chiudi WezTerm</label></li>
+      <li><label><input type="radio" name="q1" value="b"> Premi <kbd>Ctrl</kbd>+<kbd>b</kbd>, poi <kbd>q</kbd></label></li>
+      <li><label><input type="radio" name="q1" value="c"> Premi <kbd>Ctrl</kbd>+<kbd>b</kbd>, poi <kbd>d</kbd> (detach)</label></li>
+      <li><label><input type="radio" name="q1" value="d"> Chiudi WezTerm direttamente senza fare niente</label></li>
+    </ul>
+    <button class="quiz-btn">Verifica</button>
+    <div class="quiz-feedback"></div>
+  </div>
+
+  <div class="quiz"
+       data-correct="b"
+       data-explain="tmux ls elenca le sessioni attive nel server tmux, con il loro nome e lo stato (attached/detached)."
+       data-hint="Devi vedere le sessioni. Quale comando le lista?">
+    <h3>2. Vuoi sapere quante sessioni tmux hai aperte e come si chiamano. Quale comando usi?</h3>
+    <ul class="quiz-options">
+      <li><label><input type="radio" name="q2" value="a"> <code>tmux show-sessions</code></label></li>
+      <li><label><input type="radio" name="q2" value="b"> <code>tmux ls</code></label></li>
+      <li><label><input type="radio" name="q2" value="c"> <code>tmux status</code></label></li>
+      <li><label><input type="radio" name="q2" value="d"> <code>tmux ps</code></label></li>
+    </ul>
+    <button class="quiz-btn">Verifica</button>
+    <div class="quiz-feedback"></div>
+  </div>
+
+  <div class="quiz"
+       data-correct="d"
+       data-explain="Server → Sessione → Finestra → Pannello. Il server contiene sessioni, ogni sessione ha finestre, ogni finestra può essere divisa in pannelli."
+       data-hint="Pensa alla gerarchia dall'esterno verso l'interno.">
+    <h3>3. Qual è la gerarchia corretta dei componenti tmux dall'esterno verso l'interno?</h3>
+    <ul class="quiz-options">
+      <li><label><input type="radio" name="q3" value="a"> Pannello → Finestra → Sessione → Server</label></li>
+      <li><label><input type="radio" name="q3" value="b"> Server → Finestra → Sessione → Pannello</label></li>
+      <li><label><input type="radio" name="q3" value="c"> Sessione → Server → Pannello → Finestra</label></li>
+      <li><label><input type="radio" name="q3" value="d"> Server → Sessione → Finestra → Pannello</label></li>
+    </ul>
+    <button class="quiz-btn">Verifica</button>
+    <div class="quiz-feedback"></div>
+  </div>
+
+  <!-- ─── FONTE PRIMARIA ─── -->
+  <h2>Fonte primaria consigliata</h2>
+
+  <p>
+    <a href="https://www.hamvocke.com/blog/a-quick-and-easy-guide-to-tmux/" target="_blank" rel="noopener">
+      A Quick and Easy Guide to tmux — Ham Vocke
+    </a> — la migliore introduzione pratica disponibile, con immagini. Copre i comandi base
+    e il workflow di sessioni in modo visivo. Vale mezz'ora del tuo tempo.
+  </p>
+
+  <p>
+    Per il riferimento completo: <code>man tmux</code> nel terminale, oppure
+    <a href="https://man.openbsd.org/tmux" target="_blank" rel="noopener">man.openbsd.org/tmux</a>.
+  </p>
+
+  <!-- ─── DOVE PORTA ─── -->
+  <h2>Dove porta questa lezione</h2>
+
+  <p>
+    Ora sai tenere vivi i processi attraverso le sessioni, staccarti e riattaccarti.
+    La prossima lezione è <strong>SSH</strong>: vedrai come tmux e SSH si combinano —
+    ti attacchi a un server remoto via SSH e apri una sessione tmux lì sopra,
+    così anche le connessioni remote sopravvivono ai drop di rete.
+  </p>
+
+  <!-- ─── NAV ─── -->
+  <nav class="nav">
+    <a href="0002b-zsh-pratica.html">← 02b: Prompt e completion</a>
+    <a href="0004-ssh-handshake.html">04: SSH — Handshake e autenticazione →</a>
+  </nav>
+
+  <div class="ask-teacher">
+    <strong>Hai domande?</strong>
+    Scrivi al tuo insegnante direttamente nella chat.
+    Se il prefix Ctrl+b non risponde come ti aspetti, o se detach e attach si comportano
+    in modo strano — descrivi cosa vedi e ti aiuto a capire.
+  </div>
+
+</div>
+
+<script src="../assets/quiz.js"></script>
+<script src="../assets/copy-commands.js"></script>
+</body>
+</html>
